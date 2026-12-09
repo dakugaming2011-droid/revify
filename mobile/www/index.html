@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Revify</title>
+  <script>
+    (function () {
+      try {
+        var c = localStorage.getItem('revify_mobile_ota_css');
+        if (c) {
+          var s = document.createElement('style');
+          s.textContent = c;
+          document.head.appendChild(s);
+          window.__REVIFY_OTA_CSS = true;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" id="baseStyles" />
+  <script>if (window.__REVIFY_OTA_CSS) document.getElementById('baseStyles').disabled = true;</script>
+</head>
+<body>
+  <!-- Launch Splash -->
+  <div class="m-splash" id="mSplash">
+    <img src="assets/revify-logo.png" alt="Revify" class="m-splash-logo" />
+    <span class="m-splash-name">Revify</span>
+  </div>
+
+  <!-- Mobile App Shell -->
+  <div class="m-app" id="mApp">
+    <header class="m-topbar">
+      <div class="m-brand">
+        <img src="assets/revify-logo.png" alt="Revify" class="m-brand-logo" />
+        <span class="m-brand-title" id="mTopTitle">Revify</span>
+      </div>
+      <div class="m-top-actions">
+        <button type="button" class="m-update-pill" id="mUpdateBtn" hidden>Update</button>
+        <span class="m-offline-pill" id="mOfflinePill" hidden>Offline</span>
+      </div>
+    </header>
+
+    <main class="m-views">
+      <!-- HOME TAB -->
+      <section class="m-view active" id="viewHome">
+        <div class="m-section-head">
+          <h2>Trending Songs</h2>
+        </div>
+        <div class="m-hscroll" id="mTrendingRow"></div>
+
+        <div class="m-section-head">
+          <h2>Popular Artists</h2>
+        </div>
+        <div class="m-hscroll" id="mArtistsRow"></div>
+
+        <div class="m-section-head">
+          <h2>Recently Played</h2>
+        </div>
+        <div class="m-track-list" id="mRecentList"></div>
+      </section>
+
+      <!-- SEARCH TAB -->
+      <section class="m-view" id="viewSearch" hidden>
+        <div class="m-search-bar">
+          <svg viewBox="0 0 24 24"><path d="M10.533 1.279C5.352 1.279 1.126 5.419 1.126 10.558c0 5.139 4.226 9.279 9.407 9.279 2.234 0 4.29-.77 5.907-2.058l4.353 4.353a1 1 0 1 0 1.414-1.414l-4.344-4.344a9.2 9.2 0 0 0 2.077-5.816c0-5.139-4.226-9.279-9.407-9.279zm-7.407 9.279c0-4.006 3.302-7.279 7.407-7.279 4.105 0 7.407 3.273 7.407 7.279 0 4.006-3.302 7.279-7.407 7.279-4.105 0-7.407-3.273-7.407-7.279z"/></svg>
+          <input type="search" id="mSearchInput" placeholder="Search songs or artists..." autocomplete="off" />
+        </div>
+        <div class="m-track-list" id="mSearchResults">
+          <div class="m-empty">Search Punjabi, Hindi, or English tracks</div>
+        </div>
+      </section>
+
+      <!-- MELO AI TAB -->
+      <section class="m-view" id="viewMelo" hidden>
+        <div class="m-melo-head">
+          <img src="assets/melo-logo.png" alt="Melo" class="m-melo-avatar" />
+          <div>
+            <h3>Melo AI</h3>
+            <p>Music-only assistant &amp; playlist builder</p>
+          </div>
+          <button type="button" class="m-key-btn" id="mMeloKeyBtn">API Key</button>
+        </div>
+        <div class="m-melo-feed" id="mMeloFeed">
+          <div class="m-melo-bubble bot">Hey, I'm Melo. Ask me for songs, vibes, or say "make a sad Punjabi playlist".</div>
+        </div>
+        <form class="m-melo-form" id="mMeloForm">
+          <input type="text" id="mMeloInput" placeholder="Ask Melo about music..." autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+
+      <!-- LIBRARY / DOWNLOADS TAB -->
+      <section class="m-view" id="viewLibrary" hidden>
+        <div class="m-lib-tabs">
+          <button type="button" class="m-lib-tab active" data-lib-tab="downloads">Downloads</button>
+          <button type="button" class="m-lib-tab" data-lib-tab="liked">Liked</button>
+        </div>
+        <div class="m-track-list" id="mLibraryList"></div>
+      </section>
+
+      <!-- ARTIST DETAIL OVERLAY VIEW -->
+      <section class="m-view" id="viewArtist" hidden>
+        <div class="m-artist-top">
+          <button type="button" class="m-back-btn" id="mArtistBack">&larr; Back</button>
+          <div class="m-artist-hero">
+            <img id="mArtistImg" src="" alt="" />
+            <h2 id="mArtistName"></h2>
+          </div>
+        </div>
+        <div class="m-track-list" id="mArtistTracks"></div>
+      </section>
+    </main>
+
+    <!-- Floating Mini Player -->
+    <div class="m-mini-player" id="mMiniPlayer" hidden>
+      <div class="m-mini-info" id="mMiniOpen">
+        <img id="mMiniCover" src="assets/revify-logo.png" alt="" />
+        <div class="m-mini-text">
+          <div class="m-mini-title" id="mMiniTitle">Nothing playing</div>
+          <div class="m-mini-sub" id="mMiniArtist">Tap a song</div>
+        </div>
+      </div>
+      <div class="m-mini-btns">
+        <button type="button" class="m-icon-btn" id="mMiniDlBtn" aria-label="Download">
+          <svg viewBox="0 0 16 16"><path d="M8 1.5a.75.75 0 0 1 .75.75v6.44l1.97-1.97a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.78a.75.75 0 0 1 1.06-1.06l1.97 1.97V2.25A.75.75 0 0 1 8 1.5zM2.75 13a.75.75 0 0 0 0 1.5h10.5a.75.75 0 0 0 0-1.5H2.75z"/></svg>
+        </button>
+        <button type="button" class="m-mini-play" id="mMiniPlayBtn" aria-label="Play/Pause">
+          <svg class="i-play" viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+          <svg class="i-pause" viewBox="0 0 16 16"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="m-bottom-nav">
+      <button type="button" class="m-nav-btn active" data-tab="home">
+        <svg viewBox="0 0 24 24"><path d="M13.5 1.515a3 3 0 0 0-3 0L3 5.845a2 2 0 0 0-1 1.732V21a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-6h4v6a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7.577a2 2 0 0 0-1-1.732l-7.5-4.33z"/></svg>
+        <span>Home</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-tab="search">
+        <svg viewBox="0 0 24 24"><path d="M10.533 1.279C5.352 1.279 1.126 5.419 1.126 10.558c0 5.139 4.226 9.279 9.407 9.279 2.234 0 4.29-.77 5.907-2.058l4.353 4.353a1 1 0 1 0 1.414-1.414l-4.344-4.344a9.2 9.2 0 0 0 2.077-5.816c0-5.139-4.226-9.279-9.407-9.279zm-7.407 9.279c0-4.006 3.302-7.279 7.407-7.279 4.105 0 7.407 3.273 7.407 7.279 0 4.006-3.302 7.279-7.407 7.279-4.105 0-7.407-3.273-7.407-7.279z"/></svg>
+        <span>Search</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-tab="melo">
+        <img src="assets/melo-logo.png" alt="Melo" class="m-nav-melo" />
+        <span>Melo AI</span>
+      </button>
+      <button type="button" class="m-nav-btn" data-tab="library">
+        <svg viewBox="0 0 24 24"><path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1zM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464zM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1z"/></svg>
+        <span>Library</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Now Playing + Lyrics Sheet -->
+  <div class="m-np-sheet" id="mNpSheet" hidden>
+    <div class="m-np-top">
+      <button type="button" class="m-np-close" id="mNpClose" aria-label="Close">&darr;</button>
+      <span>Now Playing</span>
+      <button type="button" class="m-icon-btn" id="mNpLikeBtn" aria-label="Like">
+        <svg viewBox="0 0 16 16"><path d="M8 1.314C12.438-3.248 23.534 4.735 8 15-7.534 4.736 3.562-3.248 8 1.314z"/></svg>
+      </button>
+    </div>
+
+    <div class="m-np-cover-wrap">
+      <img id="mNpCover" src="assets/revify-logo.png" alt="" />
+    </div>
+
+    <div class="m-np-meta">
+      <div class="m-np-title" id="mNpTitle">Nothing playing</div>
+      <div class="m-np-artist" id="mNpArtist">Revify</div>
+    </div>
+
+    <div class="m-np-seek-wrap">
+      <div class="m-np-track" id="mNpSeekTrack"><div class="m-np-fill" id="mNpSeekFill"></div></div>
+      <div class="m-np-times"><span id="mNpCur">0:00</span><span id="mNpTot">0:00</span></div>
+    </div>
+
+    <div class="m-np-controls">
+      <button type="button" class="m-icon-btn" id="mNpPrev">&laquo;</button>
+      <button type="button" class="m-np-play" id="mNpPlay">
+        <svg class="i-play" viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+        <svg class="i-pause" viewBox="0 0 16 16"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>
+      </button>
+      <button type="button" class="m-icon-btn" id="mNpNext">&raquo;</button>
+    </div>
+
+    <div class="m-np-lyrics-card">
+      <div class="m-np-lyrics-label">Lyrics</div>
+      <div class="m-np-lyrics-scroll" id="mNpLyricsScroll">
+        <div class="m-empty">Play a song to view synced lyrics.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      try {
+        var j = localStorage.getItem('revify_mobile_ota_js');
+        if (j) {
+          var sc = document.createElement('script');
+          sc.textContent = j;
+          document.body.appendChild(sc);
+          return;
+        }
+      } catch (e) {}
+      var fb = document.createElement('script');
+      fb.src = 'app.js';
+      document.body.appendChild(fb);
+    })();
+  </script>
+</body>
+</html>

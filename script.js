@@ -416,6 +416,8 @@
     const s = getSession();
     const liked = (s?.likedSongs || []).some((x) => x.id === currentTrackObj.id);
     playerLikeBtn.classList.toggle('active', liked);
+    const dlBtn = document.getElementById('playerDownloadBtn');
+    if (dlBtn) dlBtn.classList.toggle('active', isTrackDownloaded(currentTrackObj));
 
     if (!npPanelDismissed) {
       nowPlayingPanel.hidden = false;
@@ -1633,7 +1635,23 @@
   topBrand.addEventListener('click', goHome);
   sideHomeBtn.addEventListener('click', goHome);
 
-  const openSectionView = (section) => {
+  const downloadedKeys = new Set();
+  const dlTrackKey = (t) => `${t?.title || ''}::${(t?.artist || '').split(/[,&]/)[0]}`.toLowerCase().trim();
+  const isTrackDownloaded = (t) => Boolean(t && downloadedKeys.has(dlTrackKey(t)));
+
+  const refreshDownloadedKeys = async () => {
+    if (!isElectron || !window.revifyBridge.getOfflineTracks) return [];
+    const res = await window.revifyBridge.getOfflineTracks().catch(() => null);
+    downloadedKeys.clear();
+    const list = res?.ok && Array.isArray(res.tracks) ? res.tracks : [];
+    list.forEach((t) => downloadedKeys.add(dlTrackKey(t)));
+    const dlBtn = document.getElementById('playerDownloadBtn');
+    if (dlBtn && currentTrackObj) dlBtn.classList.toggle('active', isTrackDownloaded(currentTrackObj));
+    return list;
+  };
+  refreshDownloadedKeys();
+
+  const openSectionView = async (section) => {
     const s = getSession();
     if (!s) return;
     activePlaylistId = null;
@@ -1711,6 +1729,31 @@
           })
           .join('')}</div>`;
       }
+    } else if (section === 'downloads') {
+      secTitle.textContent = 'Downloads';
+      const tracks = await refreshDownloadedKeys();
+      if (tracks.length === 0) {
+        secBody.innerHTML = `<div class="lib-empty"><div class="lib-empty-title">No downloads yet</div><div class="lib-empty-sub">Click the Download icon on the player or Save Offline on a playlist.</div></div>`;
+      } else {
+        secBody.innerHTML = `<div class="track-list">${tracks
+          .map(
+            (t, idx) => `
+          <div class="track-row ${playingTrackId === t.id ? 'playing' : ''}" data-dl-idx="${idx}">
+            <span class="track-num-col">
+              <span class="track-num">${idx + 1}</span>
+              <span class="track-row-play">${PLAY_SVG}</span>
+            </span>
+            <img class="track-thumb" src="${t.cover || 'assets/revify-logo.png'}" alt="" loading="lazy" />
+            <div class="track-info">
+              <div class="track-title">${t.title}</div>
+              <div class="track-sub">${t.artist}</div>
+            </div>
+            <span class="track-dur">${t.durationMs ? formatMs(t.durationMs) : ''}</span>
+            <button type="button" class="pl-track-remove" data-dl-del="${idx}" title="Remove download">&times;</button>
+          </div>`
+          )
+          .join('')}</div>`;
+      }
     }
     renderLibrary();
   };
@@ -1719,10 +1762,43 @@
     btn.addEventListener('click', () => openSectionView(btn.dataset.sideSection));
   });
 
-  secBody.addEventListener('click', (e) => {
+  // Handle Downloads click & delete
+  secBody.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-dl-del]');
+    if (delBtn) {
+      e.stopPropagation();
+      const tracks = await refreshDownloadedKeys();
+      const t = tracks[Number(delBtn.dataset.dlDel)];
+      if (t && isElectron && window.revifyBridge.deleteOfflineTrack) {
+        await window.revifyBridge.deleteOfflineTrack({ title: t.title, artist: t.artist });
+        openSectionView('downloads');
+      }
+      return;
+    }
+    const dlRow = e.target.closest('[data-dl-idx]');
+    if (dlRow) {
+      const tracks = await refreshDownloadedKeys();
+      const idx = Number(dlRow.dataset.dlIdx);
+      if (tracks[idx]) playSongItem(tracks[idx], tracks, idx);
+      return;
+    }
     const card = e.target.closest('[data-open-pl]');
     if (card) openPlaylistView(card.dataset.openPl);
   });
+
+  const playerDownloadBtn = document.getElementById('playerDownloadBtn');
+  if (playerDownloadBtn && isElectron && window.revifyBridge.cacheTrack) {
+    playerDownloadBtn.addEventListener('click', async () => {
+      if (!currentTrackObj) return;
+      playerDownloadBtn.disabled = true;
+      const res = await window.revifyBridge.cacheTrack(currentTrackObj).catch(() => null);
+      playerDownloadBtn.disabled = false;
+      if (res?.ok) {
+        downloadedKeys.add(dlTrackKey(currentTrackObj));
+        playerDownloadBtn.classList.add('active');
+      }
+    });
+  }
 
   browseBtn.addEventListener('click', () => {
     const s = getSession();

@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('revifyBridge', {
   getLyrics: (title, artist) => ipcRenderer.invoke('music:get-lyrics', { title, artist }),
   cacheTrack: (track) => ipcRenderer.invoke('music:cache-track', track),
   getOfflineTracks: () => ipcRenderer.invoke('music:get-offline-tracks'),
+  deleteOfflineTrack: (track) => ipcRenderer.invoke('music:delete-offline-track', track),
   meloChat: (payload) => ipcRenderer.invoke('melo:chat', payload),
   meloAnalyzeSuggestions: (userContext) => ipcRenderer.invoke('melo:analyze-suggestions', userContext),
   checkUpdate: () => ipcRenderer.invoke('app:check-update'),

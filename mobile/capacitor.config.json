@@ -1,0 +1,9 @@
+{
+  "appId": "com.revify.music",
+  "appName": "Revify",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}

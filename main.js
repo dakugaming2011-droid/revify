@@ -1033,6 +1033,19 @@ ipcMain.handle('music:get-offline-tracks', async () => {
   return { ok: true, tracks };
 });
 
+ipcMain.handle('music:delete-offline-track', async (_event, { title, artist }) => {
+  const key = trackOfflineKey(title, artist);
+  const idx = readOfflineIndex();
+  const entry = idx[key];
+  if (entry) {
+    try { if (entry.audioPath && fs.existsSync(entry.audioPath)) fs.unlinkSync(entry.audioPath); } catch {}
+    try { if (entry.coverPath && fs.existsSync(entry.coverPath)) fs.unlinkSync(entry.coverPath); } catch {}
+    delete idx[key];
+    writeOfflineIndex(idx);
+  }
+  return { ok: true };
+});
+
 ipcMain.handle('music:search-songs', async (_event, query) => {
   const q = (query || '').trim();
   if (!q) return { ok: true, tracks: [] };
