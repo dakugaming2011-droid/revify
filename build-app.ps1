@@ -1,0 +1,36 @@
+# Build standalone Revify Windows app in dist-app/Revify-win32-x64
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$outDir = Join-Path $root 'dist-app\Revify-win32-x64'
+$appDir = Join-Path $outDir 'resources\app'
+
+if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+# Copy Electron runtime
+Copy-Item -Path (Join-Path $root 'node_modules\electron\dist\*') -Destination $outDir -Recurse -Force
+if (Test-Path (Join-Path $outDir 'electron.exe')) {
+  Rename-Item -Path (Join-Path $outDir 'electron.exe') -NewName 'Revify.exe' -Force
+}
+
+# Remove default electron.asar if present and create resources/app
+$defaultAsar = Join-Path $outDir 'resources\default_app.asar'
+if (Test-Path $defaultAsar) { Remove-Item -Force $defaultAsar }
+New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+
+# Copy app source files
+$files = @('index.html', 'styles.css', 'script.js', 'main.js', 'preload.js', 'package.json', 'version.json', 'config.json')
+foreach ($f in $files) {
+  $src = Join-Path $root $f
+  if (Test-Path $src) { Copy-Item $src -Destination $appDir -Force }
+}
+Copy-Item -Path (Join-Path $root 'assets') -Destination (Join-Path $appDir 'assets') -Recurse -Force
+
+# Copy production node_modules (exclude electron dev binary itself)
+$nmDest = Join-Path $appDir 'node_modules'
+New-Item -ItemType Directory -Force -Path $nmDest | Out-Null
+Get-ChildItem (Join-Path $root 'node_modules') -Directory | Where-Object { $_.Name -notin @('electron', '@electron', '.bin') } | ForEach-Object {
+  Copy-Item $_.FullName -Destination (Join-Path $nmDest $_.Name) -Recurse -Force
+}
+
+Write-Host "Built standalone app at: $outDir"

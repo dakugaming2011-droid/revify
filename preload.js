@@ -1,0 +1,27 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('revifyBridge', {
+  isElectron: true,
+  loginWithGoogle: () => ipcRenderer.invoke('oauth:google'),
+  loginWithApple: () => ipcRenderer.invoke('oauth:apple'),
+  getOAuthConfig: () => ipcRenderer.invoke('oauth:get-config'),
+  saveOAuthConfig: (cfg) => ipcRenderer.invoke('oauth:save-config', cfg),
+  getAuthState: () => ipcRenderer.invoke('auth:get-state'),
+  register: (payload) => ipcRenderer.invoke('auth:register', payload),
+  login: (payload) => ipcRenderer.invoke('auth:login', payload),
+  updateProfile: (payload) => ipcRenderer.invoke('auth:update-profile', payload),
+  switchAccount: (user) => ipcRenderer.invoke('auth:switch-account', user),
+  savePrefs: (prefs) => ipcRenderer.invoke('auth:save-prefs', prefs),
+  logout: () => ipcRenderer.invoke('auth:logout'),
+  spotifyStatus: () => ipcRenderer.invoke('spotify:status'),
+  spotifySaveAndTest: (creds) => ipcRenderer.invoke('spotify:save-and-test', creds),
+  spotifySearch: (query, type) => ipcRenderer.invoke('spotify:search', { query, type }),
+  getArtistTracks: (artistName) => ipcRenderer.invoke('music:artist-tracks', artistName),
+  getArtistAlbums: (artistName) => ipcRenderer.invoke('music:artist-albums', artistName),
+  searchSongs: (query) => ipcRenderer.invoke('music:search-songs', query),
+  resolveStream: (title, artist) => ipcRenderer.invoke('music:resolve-stream', { title, artist }),
+  meloChat: (payload) => ipcRenderer.invoke('melo:chat', payload),
+  meloAnalyzeSuggestions: (userContext) => ipcRenderer.invoke('melo:analyze-suggestions', userContext),
+  checkUpdate: () => ipcRenderer.invoke('app:check-update'),
+  applyUpdate: () => ipcRenderer.invoke('app:apply-update'),
+});

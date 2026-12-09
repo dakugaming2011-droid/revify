@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revify</title>
+  <link rel="icon" type="image/png" href="assets/revify-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="titlebar-drag" aria-hidden="true"></div>
+
+  <!-- Launch Splash (plays on every app open) -->
+  <div class="launch-splash" id="launchSplash" aria-hidden="true">
+    <div class="launch-splash-inner">
+      <img src="assets/revify-logo.png" alt="Revify" class="launch-splash-logo" draggable="false" />
+      <span class="launch-splash-name">Revify</span>
+    </div>
+  </div>
+
+  <!-- Auth View (Opening Intro + Login / Register) -->
+  <main class="page" id="authPage">
+    <div class="stage" id="stage">
+      <header class="brand" id="brand">
+        <img src="assets/revify-logo.png" alt="Revify" class="brand-logo" draggable="false" />
+        <h1 class="brand-name">Revify</h1>
+      </header>
+
+      <section class="auth-card" id="authCard" aria-label="Authentication">
+        <div class="mode-tabs" role="tablist">
+          <button class="mode-tab active" id="tabLogin" role="tab" aria-selected="true">Log In</button>
+          <button class="mode-tab" id="tabRegister" role="tab" aria-selected="false">Register</button>
+        </div>
+
+        <div class="oauth-group">
+          <button type="button" class="oauth-btn" id="googleBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#EA4335" d="M12 5.04c1.94 0 3.51.68 4.6 1.72l3.43-3.43C17.95 1.39 15.23.36 12 .36 7.31.36 3.26 3.05 1.32 6.98l3.99 3.1C6.25 7.21 8.89 5.04 12 5.04z"/>
+              <path fill="#4285F4" d="M23.64 12.27c0-.85-.08-1.68-.22-2.47H12v4.67h6.53c-.28 1.51-1.13 2.79-2.41 3.65l3.9 3.03c2.28-2.1 3.62-5.19 3.62-8.88z"/>
+              <path fill="#FBBC05" d="M5.31 14.92a7.17 7.17 0 0 1 0-4.56L1.32 7.26a11.98 11.98 0 0 0 0 10.76l3.99-3.1z"/>
+              <path fill="#34A853" d="M12 23.64c3.24 0 5.96-1.07 7.95-2.91l-3.9-3.03c-1.07.72-2.45 1.15-4.05 1.15-3.11 0-5.75-2.1-6.69-4.93l-3.99 3.1c1.94 3.93 5.99 6.62 10.68 6.62z"/>
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <button type="button" class="oauth-btn" id="appleBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#FFFFFF" d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+            </svg>
+            <span>Continue with Apple</span>
+          </button>
+        </div>
+
+        <div class="divider"><span>or</span></div>
+
+        <form class="auth-form" id="authForm" novalidate>
+          <div class="field" id="usernameField" hidden>
+            <label for="usernameInput">Username</label>
+            <input type="text" id="usernameInput" placeholder="Choose a username" autocomplete="username" />
+          </div>
+
+          <div class="field">
+            <label for="emailInput" id="emailLabel">Email or username</label>
+            <input type="text" id="emailInput" placeholder="Email or username" autocomplete="email" required />
+          </div>
+
+          <div class="field">
+            <label for="passwordInput">Password</label>
+            <div class="password-wrap">
+              <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password" required />
+              <button type="button" class="toggle-pw" id="togglePw" aria-label="Show password">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5c-7.633 0-11 7-11 7s3.367 7 11 7 11-7 11-7-3.367-7-11-7zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <p class="form-msg" id="formMsg" role="alert" hidden></p>
+
+          <button type="submit" class="submit-btn" id="submitBtn">Log In</button>
+        </form>
+
+        <p class="switch-text">
+          <span id="switchPrompt">Don't have an account?</span>
+          <button type="button" class="switch-link" id="switchLink">Register</button>
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Logged-In Workspace (Clean Top Bar + Pre-generated Avatar Menu) -->
+  <div class="workspace" id="workspace" hidden>
+    <header class="top-bar">
+      <div class="top-brand" id="topBrand">
+        <img src="assets/revify-logo.png" alt="Revify" class="top-logo" draggable="false" />
+        <span class="top-name">Revify</span>
+      </div>
+
+      <!-- Spotify-style Top-Center Home + Search Pill -->
+      <div class="top-search-cluster" id="topSearchCluster">
+        <button type="button" class="home-circle-btn" id="homeBtn" aria-label="Home" title="Home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.515a3 3 0 0 0-3 0L3 5.845a2 2 0 0 0-1 1.732V21a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-6h4v6a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7.577a2 2 0 0 0-1-1.732l-7.5-4.33z"/></svg>
+        </button>
+
+        <div class="global-search-wrap" id="globalSearchWrap">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.533 1.279C5.352 1.279 1.126 5.419 1.126 10.558c0 5.139 4.226 9.279 9.407 9.279 2.234 0 4.29-.77 5.907-2.058l4.353 4.353a1 1 0 1 0 1.414-1.414l-4.344-4.344a9.2 9.2 0 0 0 2.077-5.816c0-5.139-4.226-9.279-9.407-9.279zm-7.407 9.279c0-4.006 3.302-7.279 7.407-7.279 4.105 0 7.407 3.273 7.407 7.279 0 4.006-3.302 7.279-7.407 7.279-4.105 0-7.407-3.273-7.407-7.279z"/></svg>
+          <input type="text" id="globalSearchInput" placeholder="What do you want to play?" autocomplete="off" aria-label="Search artists and languages" />
+          <span class="search-divider" aria-hidden="true"></span>
+          <button type="button" class="browse-btn" id="browseBtn" aria-label="Browse artists" title="Browse artists">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v4H4V2zM1.513 9.37A1 1 0 0 1 2.291 9h19.418a1 1 0 0 1 .978 1.202l-2.091 10.458A2 2 0 0 1 18.634 22H5.366a2 2 0 0 1-1.962-1.34L1.313 10.202a1 1 0 0 1 .2-.832zM12 13.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+          </button>
+
+          <!-- Live Search Dropdown -->
+          <div class="search-dropdown" id="searchDropdown" hidden></div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="update-pill" id="updateBtn" hidden>Restart to Update &rarr;</button>
+        <span class="private-pill" id="privatePill" hidden>Private session</span>
+      </div>
+    </header>
+
+    <div class="workspace-body">
+      <div class="left-column">
+        <!-- Left Sidebar (Revify Style: Home + Library Nav + Recents/Playlists) -->
+        <aside class="library-sidebar" id="librarySidebar" aria-label="Your Library">
+          <button type="button" class="side-home-btn active" id="sideHomeBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 1.515a3 3 0 0 0-3 0L3 5.845a2 2 0 0 0-1 1.732V21a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-6h4v6a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V7.577a2 2 0 0 0-1-1.732l-7.5-4.33z"/></svg>
+            <span>Home</span>
+          </button>
+
+          <div class="lib-header">
+            <div class="lib-title-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1zM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464zM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1z"/></svg>
+              <span>Your Library</span>
+            </div>
+            <button type="button" class="lib-icon-btn" id="createPlaylistBtn" title="Create playlist" aria-label="Create playlist">
+              <svg viewBox="0 0 16 16"><path d="M15.25 8a.75.75 0 0 1-.75.75H8.75v5.75a.75.75 0 0 1-1.5 0V8.75H1.5a.75.75 0 0 1 0-1.5h5.75V1.5a.75.75 0 0 1 1.5 0v5.75h5.75a.75.75 0 0 1 .75.75z"/></svg>
+            </button>
+          </div>
+
+          <nav class="side-nav" aria-label="Library sections">
+            <button type="button" class="side-nav-item" data-side-section="liked">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              <span>Liked Songs</span>
+            </button>
+            <button type="button" class="side-nav-item" data-side-section="saved">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg>
+              <span>Saved</span>
+            </button>
+            <button type="button" class="side-nav-item" data-side-section="artists">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+              <span>Artists</span>
+            </button>
+            <button type="button" class="side-nav-item melo-nav-btn" id="meloNavBtn">
+              <img src="assets/melo-logo.png" alt="Melo" class="melo-nav-icon" />
+              <span>Melo AI</span>
+            </button>
+          </nav>
+
+          <div class="side-sep"></div>
+
+          <!-- Recents / Playlists Switcher -->
+          <div class="lib-pills" role="tablist">
+            <button type="button" class="lib-pill active" data-side-tab="recents">Recents</button>
+            <button type="button" class="lib-pill" data-side-tab="playlists">Playlists</button>
+          </div>
+
+          <div class="lib-list lib-recents-list" id="sideBottomList"></div>
+        </aside>
+
+        <!-- Separate Floating Account Pill (Discord-style) -->
+        <div class="side-profile-wrap" id="sideProfileWrap">
+          <div class="account-switcher" id="accountSwitcher" hidden></div>
+          <div class="side-profile-dock">
+            <button type="button" class="dock-user-btn" id="sideProfileDock" aria-haspopup="menu" aria-expanded="false">
+              <span class="side-avatar-wrap">
+                <span class="side-profile-avatar" id="sideProfileAvatar"></span>
+                <span class="status-dot" id="statusDot"></span>
+              </span>
+              <span class="side-profile-meta">
+                <span class="side-name-row">
+                  <span class="side-profile-name" id="sideProfileName"></span>
+                  <svg class="side-switch-arrow" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3.22 6.22a.75.75 0 0 1 1.06 0L8 9.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 7.28a.75.75 0 0 1 0-1.06z"/>
+                  </svg>
+                </span>
+                <span class="side-profile-sub" id="sideProfileSub">Online</span>
+              </span>
+            </button>
+            <button type="button" class="dock-logout-btn" id="dockLogoutBtn" title="Log out" aria-label="Log out">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 17v-3H9v-4h7V7l5 5-5 5M14 2a2 2 0 0 1 2 2v2h-2V4H5v16h9v-2h2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Right Panel -->
+      <main class="main-panel">
+        <!-- Home Feed (Trending Songs from Selected Artists + Popular Artists) -->
+        <section class="home-feed" id="homeFeed" aria-live="polite">
+          <div class="feed-section">
+            <div class="feed-head">
+              <h2 class="feed-title">Trending songs</h2>
+            </div>
+            <div class="trending-row" id="trendingRow"></div>
+          </div>
+
+          <div class="feed-section">
+            <div class="feed-head">
+              <h2 class="feed-title">Popular artists</h2>
+            </div>
+            <div class="pop-artists-row" id="popularArtistsRow"></div>
+          </div>
+
+          <div class="feed-section">
+            <div class="feed-head">
+              <h2 class="feed-title">Popular albums</h2>
+            </div>
+            <div class="static-albums-row" id="popularAlbumsRow"></div>
+          </div>
+
+          <div class="feed-section">
+            <div class="feed-head">
+              <h2 class="feed-title feed-title-melo">
+                <img src="assets/melo-logo.png" alt="" class="feed-melo-icon" />
+                <span>Melo Suggested</span>
+              </h2>
+            </div>
+            <div class="trending-row" id="meloSuggestedRow"></div>
+          </div>
+        </section>
+
+        <!-- Artist Detail View (Hero + Popular Songs) -->
+        <section class="artist-view" id="artistView" hidden aria-label="Artist details">
+          <div class="artist-hero" id="artistHero">
+            <div class="artist-hero-bg" id="artistHeroBg"></div>
+            <div class="artist-hero-content">
+              <h1 class="artist-hero-name" id="artistHeroName"></h1>
+              <p class="artist-hero-sub" id="artistHeroSub">Artist</p>
+            </div>
+          </div>
+
+          <div class="artist-actions-bar">
+            <button type="button" class="artist-play-btn" id="artistPlayBtn" aria-label="Play popular tracks">
+              <svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+            </button>
+            <button type="button" class="upload-pill" id="artistFollowBtn">Following</button>
+          </div>
+
+          <div class="artist-popular-wrap">
+            <h2 class="popular-heading">Popular</h2>
+            <div class="track-list" id="artistTrackList"></div>
+            <button type="button" class="see-more-btn" id="artistSeeMoreBtn" hidden>See more</button>
+          </div>
+        </section>
+
+        <!-- Section View (Liked Songs / Saved / Artists) -->
+        <section class="section-view" id="sectionView" hidden aria-label="Library section">
+          <div class="sec-head">
+            <h2 class="sec-title" id="secTitle"></h2>
+          </div>
+          <div class="sec-body" id="secBody"></div>
+        </section>
+
+        <!-- Playlist Detail View (opens when clicking a playlist) -->
+        <section class="playlist-view" id="playlistView" hidden aria-label="Playlist details">
+          <div class="pl-hero">
+            <div class="pl-cover" id="plCover"></div>
+            <div class="pl-meta">
+              <span class="pl-kicker">Playlist</span>
+              <h2 class="pl-title" id="plTitle"></h2>
+              <p class="pl-desc" id="plDesc"></p>
+              <div class="pl-actions">
+                <button type="button" class="pl-play-btn" id="plPlayBtn" aria-label="Play playlist">
+                  <svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+                </button>
+                <button type="button" class="pl-action-btn" id="plAddSongsBtn">+ Add songs</button>
+              </div>
+            </div>
+          </div>
+          <div class="pl-tracks-wrap" id="plTracksWrap">
+            <div class="pl-empty" id="plEmptyState">
+              <div class="lib-empty-title">Nothing in this playlist yet</div>
+              <div class="lib-empty-sub">Edit details or add tracks from any artist.</div>
+            </div>
+            <div class="track-list" id="plTrackList"></div>
+          </div>
+        </section>
+
+        <!-- Melo AI View -->
+        <section class="melo-view" id="meloView" hidden aria-label="Melo AI Music Assistant">
+          <div class="melo-hero" id="meloHero">
+            <div class="melo-avatar-glow">
+              <img src="assets/melo-logo.png" alt="Melo" class="melo-hero-img" />
+            </div>
+            <h2 class="melo-hero-title">Meet Melo</h2>
+            <p class="melo-hero-sub">Your personal music brain. Ask about songs, artists, moods — or tell me to build a playlist.</p>
+            <div class="melo-chips" id="meloChips">
+              <button type="button" class="melo-chip" data-melo-prompt="Recommend 5 songs based on my favorite artists">Recommend songs for my vibe</button>
+              <button type="button" class="melo-chip" data-melo-prompt="Create a late-night drive playlist with my favorite artists">Create a late-night drive playlist</button>
+              <button type="button" class="melo-chip" data-melo-prompt="Make a chill acoustic Hindi & Punjabi playlist">Make a chill acoustic playlist</button>
+              <button type="button" class="melo-chip" data-melo-prompt="What genres and moods match my taste?">Analyze my music taste</button>
+            </div>
+          </div>
+
+          <div class="melo-messages" id="meloMessages"></div>
+
+          <form class="melo-input-bar" id="meloForm">
+            <img src="assets/melo-logo.png" alt="" class="melo-input-icon" />
+            <input type="text" id="meloInput" placeholder="Ask Melo anything about music..." autocomplete="off" />
+            <button type="submit" class="melo-send-btn" id="meloSendBtn" aria-label="Send to Melo">
+              <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+          </form>
+        </section>
+
+        <!-- First-Launch / New-Account Onboarding (Languages + 5 Favorite Artists) -->
+        <section class="onboarding" id="onboarding" hidden aria-label="Personalize your taste">
+          <div class="onboard-shell">
+            <div class="onboard-progress">
+              <div class="onboard-step-pill" id="stepIndicator">Step 1 of 2</div>
+              <div class="onboard-track"><div class="onboard-fill" id="onboardFill"></div></div>
+            </div>
+
+            <!-- Step 1: Language Picker -->
+            <div class="onboard-pane" id="stepLang">
+              <h2 class="onboard-title">Choose your music languages</h2>
+              <p class="onboard-sub">Pick one or more languages to personalize your experience</p>
+              <div class="lang-grid" id="langGrid"></div>
+              <div class="onboard-footer">
+                <button type="button" class="submit-btn onboard-next" id="langNextBtn" disabled>Next</button>
+              </div>
+            </div>
+
+            <!-- Step 2: 5 Favorite Artists (Circular Grid + Search) -->
+            <div class="onboard-pane" id="stepArtists" hidden>
+              <div class="artists-header">
+                <div>
+                  <h2 class="onboard-title">Pick 5 or more artists</h2>
+                  <p class="onboard-sub" id="artistCounter">Select at least 5 artists you like (0/5)</p>
+                </div>
+                <div class="artist-search-wrap">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.533 1.279C5.352 1.279 1.126 5.419 1.126 10.558c0 5.139 4.226 9.279 9.407 9.279 2.234 0 4.29-.77 5.907-2.058l4.353 4.353a1 1 0 1 0 1.414-1.414l-4.344-4.344a9.2 9.2 0 0 0 2.077-5.816c0-5.139-4.226-9.279-9.407-9.279zm-7.407 9.279c0-4.006 3.302-7.279 7.407-7.279 4.105 0 7.407 3.273 7.407 7.279 0 4.006-3.302 7.279-7.407 7.279-4.105 0-7.407-3.273-7.407-7.279z"/></svg>
+                  <input type="text" id="artistSearchInput" placeholder="Search artists..." autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="artists-grid" id="artistsGrid"></div>
+
+              <div class="onboard-footer dual">
+                <button type="button" class="logout-btn onboard-back" id="artistsBackBtn">Back</button>
+                <button type="button" class="submit-btn onboard-next" id="artistsDoneBtn" disabled>Done (0/5)</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Separate Floating Now-Playing Player Dock (Always Visible) -->
+    <footer class="player-dock" id="playerDock" aria-label="Music player">
+      <div class="player-left">
+        <img class="player-cover" id="playerCover" src="assets/revify-logo.png" alt="" />
+        <div class="player-meta">
+          <div class="player-title" id="playerTitle">Nothing playing</div>
+          <div class="player-artist" id="playerArtist">Pick a song to play</div>
+        </div>
+        <button type="button" class="player-icon-btn" id="playerLikeBtn" aria-label="Like song" title="Like">
+          <svg viewBox="0 0 16 16"><path d="M1.69 2A4.582 4.582 0 0 1 8 2.023 4.583 4.583 0 0 1 11.88.817h.002a4.618 4.618 0 0 1 3.782 3.65v.003a4.543 4.543 0 0 1-1.011 3.84L9.35 14.629a1.765 1.765 0 0 1-2.093.464 1.762 1.762 0 0 1-.605-.463L1.348 8.309A4.582 4.582 0 0 1 1.689 2z"/></svg>
+        </button>
+      </div>
+
+      <div class="player-center">
+        <div class="player-btns">
+          <button type="button" class="player-icon-btn" id="playerShuffleBtn" aria-label="Shuffle" title="Shuffle">
+            <svg viewBox="0 0 16 16"><path d="M13.151.922a.75.75 0 1 0-1.06 1.06L13.109 3H11.16a3.75 3.75 0 0 0-2.873 1.34l-6.173 7.356A2.25 2.25 0 0 1 .39 12.5H0V14h.391a3.75 3.75 0 0 0 2.873-1.34l6.173-7.356a2.25 2.25 0 0 1 1.724-.804h1.947l-1.017 1.018a.75.75 0 0 0 1.06 1.06L15.98 3.75 13.15.922zM.391 3.5H0V2h.391c1.109 0 2.16.49 2.873 1.34L4.89 5.277l-.979 1.167-1.796-2.14A2.25 2.25 0 0 0 .39 3.5z"/><path d="m7.5 10.723.98-1.167.957 1.14a2.25 2.25 0 0 0 1.724.804h1.947l-1.017-1.018a.75.75 0 1 1 1.06-1.06l2.829 2.828-2.829 2.828a.75.75 0 1 1-1.06-1.06L13.109 13H11.16a3.75 3.75 0 0 1-2.873-1.34l-.787-.938z"/></svg>
+          </button>
+          <button type="button" class="player-icon-btn" id="playerPrevBtn" aria-label="Previous">
+            <svg viewBox="0 0 16 16"><path d="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7h1.6z"/></svg>
+          </button>
+          <button type="button" class="player-main-btn" id="playerPlayBtn" aria-label="Play or pause">
+            <svg class="p-play" viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
+            <svg class="p-pause" viewBox="0 0 16 16"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>
+          </button>
+          <button type="button" class="player-icon-btn" id="playerNextBtn" aria-label="Next">
+            <svg viewBox="0 0 16 16"><path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/></svg>
+          </button>
+          <button type="button" class="player-icon-btn" id="playerRepeatBtn" aria-label="Repeat" title="Repeat">
+            <svg viewBox="0 0 16 16"><path d="M0 4.75A3.75 3.75 0 0 1 3.75 1h8.5A3.75 3.75 0 0 1 16 4.75v5a3.75 3.75 0 0 1-3.75 3.75H9.81l1.018 1.018a.75.75 0 1 1-1.06 1.06L6.939 12.75l2.829-2.828a.75.75 0 1 1 1.06 1.06L9.811 12h2.439a2.25 2.25 0 0 0 2.25-2.25v-5a2.25 2.25 0 0 0-2.25-2.25h-8.5A2.25 2.25 0 0 0 1.5 4.75v5A2.25 2.25 0 0 0 3.75 12H5v1.5H3.75A3.75 3.75 0 0 1 0 9.75v-5z"/></svg>
+          </button>
+        </div>
+
+        <div class="player-progress-row">
+          <span class="p-time" id="playerCurTime">0:00</span>
+          <div class="p-track" id="playerSeekTrack" role="slider" aria-label="Seek">
+            <div class="p-fill" id="playerSeekFill"></div>
+          </div>
+          <span class="p-time" id="playerTotTime">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <svg class="p-vol-icon" viewBox="0 0 16 16"><path d="M9.741.85a.75.75 0 0 1 .375.65v13a.75.75 0 0 1-1.125.65l-6.925-4a3.642 3.642 0 0 1-1.33-4.967 3.639 3.639 0 0 1 1.33-1.332l6.925-4a.75.75 0 0 1 .75 0zm-6.924 5.3a2.139 2.139 0 0 0 0 3.7l5.8 3.35V2.8l-5.8 3.35zm8.683 4.29V5.56a2.75 2.75 0 0 1 0 4.88z"/></svg>
+        <div class="p-track p-vol-track" id="playerVolTrack" role="slider" aria-label="Volume">
+          <div class="p-fill" id="playerVolFill" style="width:70%"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- OAuth Modal (Google / Apple ID) -->
+  <div class="modal-backdrop" id="oauthModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <div class="modal-brand" id="modalIcon"></div>
+        <div>
+          <h2 class="modal-title" id="modalTitle">Sign in</h2>
+          <p class="modal-sub" id="modalSub">Continue to Revify</p>
+        </div>
+        <button type="button" class="modal-close" data-close="oauthModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="saved-accounts" id="savedAccounts"></div>
+
+      <form class="modal-form" id="oauthForm">
+        <div class="field">
+          <label for="oauthNameInput">Full name</label>
+          <input type="text" id="oauthNameInput" placeholder="Your name" required />
+        </div>
+        <div class="field">
+          <label for="oauthEmailInput" id="oauthEmailLabel">Email</label>
+          <input type="email" id="oauthEmailInput" placeholder="name@gmail.com" required />
+        </div>
+        <p class="form-msg" id="oauthMsg" role="alert" hidden></p>
+        <button type="submit" class="submit-btn">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal-backdrop" id="profileModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="profileModalTitle">Edit profile</h2>
+        <button type="button" class="modal-close" data-close="profileModal" aria-label="Close">&times;</button>
+      </div>
+
+      <form class="modal-form" id="profileForm">
+        <div class="profile-edit-top">
+          <div class="edit-avatar-preview" id="editAvatarPreview"></div>
+          <div class="edit-avatar-actions">
+            <label class="upload-pill">
+              <input type="file" id="avatarFileInput" accept="image/*" hidden />
+              Upload photo
+            </label>
+            <div class="swatch-row" id="swatchRow" aria-label="Avatar color"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="editNameInput">Display name</label>
+          <input type="text" id="editNameInput" placeholder="Your name" required />
+        </div>
+
+        <div class="field">
+          <label for="editBioInput">Bio</label>
+          <input type="text" id="editBioInput" placeholder="Short bio (optional)" maxlength="80" />
+        </div>
+
+        <button type="submit" class="submit-btn">Save</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Account Modal -->
+  <div class="modal-backdrop" id="accountModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="accountModalTitle">Account</h2>
+        <button type="button" class="modal-close" data-close="accountModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="info-list">
+        <div class="info-row">
+          <span class="info-label">Sign-in method</span>
+          <span class="info-val" id="accProvider"></span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Email</span>
+          <span class="info-val" id="accEmail"></span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Username</span>
+          <span class="info-val" id="accUsername"></span>
+        </div>
+      </div>
+
+      <button type="button" class="logout-btn" id="accLogoutBtn">Log out</button>
+    </div>
+  </div>
+
+  <!-- Create / Edit Playlist Modal -->
+  <div class="modal-backdrop" id="playlistModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="playlistModalTitle">Create playlist</h2>
+        <button type="button" class="modal-close" data-close="playlistModal" aria-label="Close">&times;</button>
+      </div>
+
+      <form class="modal-form" id="playlistForm">
+        <div class="pl-modal-cover-row">
+          <div class="pl-modal-cover" id="plModalCover"></div>
+        </div>
+
+        <div class="field">
+          <label for="plNameInput">Name</label>
+          <input type="text" id="plNameInput" placeholder="Playlist name" maxlength="60" />
+        </div>
+
+        <div class="field">
+          <label for="plDescInput">Description</label>
+          <textarea id="plDescInput" class="field-textarea" placeholder="Add an optional description" maxlength="180" rows="3"></textarea>
+        </div>
+
+        <button type="submit" class="submit-btn" id="plSaveBtn">Create</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- In-Place Switch / Add Account Modal (stays on workspace screen) -->
+  <div class="modal-backdrop" id="switchAuthModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="switchAuthTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="switchAuthTitle">Switch or add account</h2>
+        <button type="button" class="modal-close" data-close="switchAuthModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="oauth-group">
+        <button type="button" class="oauth-btn" id="swGoogleBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 5.04c1.94 0 3.51.68 4.6 1.72l3.43-3.43C17.95 1.39 15.23.36 12 .36 7.31.36 3.26 3.05 1.32 6.98l3.99 3.1C6.25 7.21 8.89 5.04 12 5.04z"/>
+            <path fill="#4285F4" d="M23.64 12.27c0-.85-.08-1.68-.22-2.47H12v4.67h6.53c-.28 1.51-1.13 2.79-2.41 3.65l3.9 3.03c2.28-2.1 3.62-5.19 3.62-8.88z"/>
+            <path fill="#FBBC05" d="M5.31 14.92a7.17 7.17 0 0 1 0-4.56L1.32 7.26a11.98 11.98 0 0 0 0 10.76l3.99-3.1z"/>
+            <path fill="#34A853" d="M12 23.64c3.24 0 5.96-1.07 7.95-2.91l-3.9-3.03c-1.07.72-2.45 1.15-4.05 1.15-3.11 0-5.75-2.1-6.69-4.93l-3.99 3.1c1.94 3.93 5.99 6.62 10.68 6.62z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <button type="button" class="oauth-btn" id="swAppleBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#FFFFFF" d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+          </svg>
+          <span>Continue with Apple</span>
+        </button>
+      </div>
+
+      <div class="divider"><span>or</span></div>
+
+      <form class="modal-form" id="switchAuthForm">
+        <div class="field">
+          <label for="swEmailInput">Email or username</label>
+          <input type="text" id="swEmailInput" placeholder="Email or username" required />
+        </div>
+        <div class="field">
+          <label for="swPasswordInput">Password</label>
+          <input type="password" id="swPasswordInput" placeholder="Password" required />
+        </div>
+        <p class="form-msg" id="swFormMsg" hidden></p>
+        <button type="submit" class="submit-btn">Log In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Songs to Playlist Modal -->
+  <div class="modal-backdrop" id="addSongsModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="addSongsTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="addSongsTitle">Add songs</h2>
+        <button type="button" class="modal-close" data-close="addSongsModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="field" style="margin-bottom:14px">
+        <input type="text" id="addSongsSearch" placeholder="Search songs..." autocomplete="off" />
+      </div>
+      <div class="saved-accounts" id="addSongsResults" style="max-height:300px; overflow-y:auto; margin-bottom:0"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-head">
+        <h2 class="modal-title" id="settingsModalTitle">Settings</h2>
+        <button type="button" class="modal-close" data-close="settingsModal" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="settings-list">
+        <label class="setting-row">
+          <span>
+            <div class="setting-title">Private session</div>
+            <div class="setting-sub">Hide your active profile status</div>
+          </span>
+          <input type="checkbox" class="toggle-check" id="settingPrivate" />
+        </label>
+
+        <label class="setting-row">
+          <span>
+            <div class="setting-title">Reduce motion</div>
+            <div class="setting-sub">Minimize UI animations</div>
+          </span>
+          <input type="checkbox" class="toggle-check" id="settingMotion" />
+        </label>
+      </div>
+
+      <div class="divider"><span>Spotify API</span></div>
+
+      <form class="modal-form" id="spotifyConfigForm">
+        <div class="field">
+          <label for="spClientIdInput">Spotify Client ID</label>
+          <input type="text" id="spClientIdInput" placeholder="Paste Spotify Client ID" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="spClientSecretInput">Spotify Client Secret</label>
+          <input type="password" id="spClientSecretInput" placeholder="Paste Spotify Client Secret" autocomplete="off" />
+        </div>
+        <p class="form-msg" id="spConfigMsg" hidden></p>
+        <button type="submit" class="submit-btn" id="spSaveBtn">Connect Spotify API</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

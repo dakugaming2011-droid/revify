@@ -1,0 +1,6 @@
+node_modules/
+dist-app/
+installer-out/
+config.json
+.DS_Store
+Thumbs.db

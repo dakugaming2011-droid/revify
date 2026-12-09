@@ -1,0 +1,10 @@
+{
+  "googleClientId": "",
+  "googleClientSecret": "",
+  "appleClientId": "",
+  "appleRedirectUri": "",
+  "spotifyClientId": "",
+  "spotifyClientSecret": "",
+  "meloApiKey": "",
+  "redisUrl": ""
+}

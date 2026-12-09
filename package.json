@@ -1,0 +1,15 @@
+{
+  "name": "revify",
+  "version": "1.0.0",
+  "description": "Revify desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^35.1.5"
+  },
+  "dependencies": {
+    "ioredis": "^6.1.1"
+  }
+}
