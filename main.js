@@ -1,11 +1,26 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const Module = require('module');
+
+if (!process.env.REVIFY_LIVE_MAIN) {
+  const liveMain = path.join(app.getPath('userData'), 'live-update', 'main.js');
+  const liveIndex = path.join(app.getPath('userData'), 'live-update', 'index.html');
+  if (fs.existsSync(liveMain) && fs.existsSync(liveIndex)) {
+    process.env.REVIFY_LIVE_MAIN = '1';
+    process.env.REVIFY_APP_ROOT = __dirname;
+    Module.globalPaths.push(path.join(__dirname, 'node_modules'));
+    require(liveMain);
+    return;
+  }
+}
+
 const http = require('http');
 const crypto = require('crypto');
 const Redis = require('ioredis');
 
-const CONFIG_PATH = path.join(__dirname, 'config.json');
+const APP_ROOT = process.env.REVIFY_APP_ROOT || __dirname;
+const CONFIG_PATH = path.join(APP_ROOT, 'config.json');
 let mainWindow = null;
 let redis = null;
 
@@ -1148,8 +1163,15 @@ const UPDATE_FILES = [
 ];
 
 function getLocalCommit() {
-  const liveVer = getUserDataPath(path.join('live-update', 'version.json'));
-  for (const p of [liveVer, path.join(__dirname, 'version.json')]) {
+  const liveDir = getUserDataPath('live-update');
+  const liveVer = path.join(liveDir, 'version.json');
+  const liveIndex = path.join(liveDir, 'index.html');
+  const candidates = [];
+  if (fs.existsSync(liveVer) && fs.existsSync(liveIndex)) {
+    candidates.push(liveVer);
+  }
+  candidates.push(path.join(__dirname, 'version.json'));
+  for (const p of candidates) {
     try {
       const v = JSON.parse(fs.readFileSync(p, 'utf8'));
       if (v.commit) return v.commit;
@@ -1227,15 +1249,35 @@ ipcMain.handle('app:apply-update', async () => {
       }
     }
 
-    // Fallback for private repo: fetch via git into live-update
-    if (fetchedCount === 0 && fs.existsSync(path.join(__dirname, '.git'))) {
-      await execFileAsync('git', ['fetch', 'origin', 'main'], { cwd: __dirname, timeout: 15000 });
-      for (const file of UPDATE_FILES) {
-        try {
-          const { stdout } = await execFileAsync('git', ['show', `origin/main:${file}`], { cwd: __dirname, maxBuffer: 10 * 1024 * 1024 });
-          fs.writeFileSync(path.join(liveDir, file), stdout, 'utf8');
-        } catch {}
+    // Fallback for private repo: clone/fetch shallow git mirror in userData
+    if (fetchedCount < 3) {
+      const repoDir = getUserDataPath('live-update-repo');
+      const repoUrl = `https://github.com/${GITHUB_REPO}.git`;
+      if (fs.existsSync(path.join(repoDir, '.git'))) {
+        await execFileAsync('git', ['fetch', 'origin', 'main', '--depth', '1'], { cwd: repoDir, timeout: 25000 });
+        await execFileAsync('git', ['reset', '--hard', 'origin/main'], { cwd: repoDir, timeout: 15000 });
+      } else {
+        fs.rmSync(repoDir, { recursive: true, force: true });
+        await execFileAsync('git', ['clone', '--depth', '1', '--branch', 'main', repoUrl, repoDir], { timeout: 30000 });
       }
+
+      for (const file of UPDATE_FILES) {
+        const srcFile = path.join(repoDir, file);
+        if (fs.existsSync(srcFile)) {
+          fs.copyFileSync(srcFile, path.join(liveDir, file));
+          fetchedCount++;
+        }
+      }
+      const repoAssets = path.join(repoDir, 'assets');
+      if (fs.existsSync(repoAssets)) {
+        for (const f of fs.readdirSync(repoAssets)) {
+          fs.copyFileSync(path.join(repoAssets, f), path.join(liveDir, 'assets', f));
+        }
+      }
+    }
+
+    if (fetchedCount < 3 || !fs.existsSync(path.join(liveDir, 'index.html'))) {
+      return { ok: false, error: 'Failed to download update files' };
     }
 
     fs.writeFileSync(path.join(liveDir, 'version.json'), JSON.stringify({ version: '1.0.0', commit: remoteSha }, null, 2));

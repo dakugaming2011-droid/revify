@@ -2614,7 +2614,11 @@
     updateBtn.addEventListener('click', async () => {
       updateBtn.disabled = true;
       updateBtn.textContent = 'Updating...';
-      await window.revifyBridge.applyUpdate();
+      const res = await window.revifyBridge.applyUpdate();
+      if (!res?.ok) {
+        updateBtn.disabled = false;
+        updateBtn.textContent = 'Restart to Update';
+      }
     });
   }
 
