@@ -535,18 +535,26 @@
     syncPlayerUI(true);
     loadLyricsForTrack(track);
 
-    // Resolve full-length audio stream (320kbps MP4/AAC) instead of 30s preview
+    // Resolve full-length audio stream (checks local offline-cache first, then online 320kbps MP4/AAC)
     let audioSrc = track.streamUrl || null;
-    if (!audioSrc && isElectron && window.revifyBridge.resolveStream) {
-      const resolved = await window.revifyBridge.resolveStream(track.title, track.artist);
+    if (isElectron && window.revifyBridge.resolveStream && (!audioSrc || !audioSrc.startsWith('file://'))) {
+      const resolved = await window.revifyBridge.resolveStream(track.title, track.artist, track.cover, track.durationMs);
       if (resolved?.ok && resolved.url) {
         audioSrc = resolved.url;
         track.streamUrl = audioSrc;
+        if (resolved.coverUrl && (!navigator.onLine || !track.cover)) {
+          track.cover = resolved.coverUrl;
+          if (playingTrackId === track.id) syncPlayerUI(true);
+        }
         if (resolved.durationMs) {
           track.durationMs = resolved.durationMs;
           if (playingTrackId === track.id) playerTotTime.textContent = formatMs(resolved.durationMs);
         }
+      } else if (audioSrc && audioSrc.startsWith('http') && navigator.onLine && window.revifyBridge.cacheTrack) {
+        window.revifyBridge.cacheTrack(track).catch(() => {});
       }
+    } else if (audioSrc && audioSrc.startsWith('http') && isElectron && window.revifyBridge.cacheTrack) {
+      window.revifyBridge.cacheTrack(track).catch(() => {});
     }
     if (!audioSrc) audioSrc = track.previewUrl || null;
 
@@ -2207,6 +2215,38 @@
       playSongItem(pl.songs[0], pl.songs, 0);
     }
   });
+
+  // Save Playlist Offline Button
+  const plOfflineBtn = document.getElementById('plOfflineBtn');
+  if (plOfflineBtn && isElectron && window.revifyBridge.cacheTrack) {
+    plOfflineBtn.addEventListener('click', async () => {
+      const s = getSession();
+      const pl = (s?.playlists || []).find((p, i) => (p.id || `pl_${i}`) === activePlaylistId);
+      const songs = pl?.songs || [];
+      if (songs.length === 0) return;
+      plOfflineBtn.disabled = true;
+      let done = 0;
+      for (const song of songs) {
+        done++;
+        plOfflineBtn.textContent = `Saving ${done}/${songs.length}...`;
+        await window.revifyBridge.cacheTrack(song).catch(() => {});
+      }
+      plOfflineBtn.textContent = 'Saved Offline';
+      setTimeout(() => {
+        plOfflineBtn.disabled = false;
+        plOfflineBtn.textContent = 'Save Offline';
+      }, 2200);
+    });
+  }
+
+  // Offline Mode indicator
+  const offlinePill = document.getElementById('offlinePill');
+  const syncOnlineBadge = () => {
+    if (offlinePill) offlinePill.hidden = navigator.onLine;
+  };
+  syncOnlineBadge();
+  window.addEventListener('online', syncOnlineBadge);
+  window.addEventListener('offline', syncOnlineBadge);
 
   popularAlbumsRow.addEventListener('click', (e) => {
     const card = e.target.closest('[data-album-artist]');

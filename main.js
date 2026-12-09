@@ -19,6 +19,7 @@ if (!process.env.REVIFY_LIVE_MAIN) {
 
 const http = require('http');
 const crypto = require('crypto');
+const { pathToFileURL } = require('url');
 const Redis = require('ioredis');
 
 const APP_ROOT = process.env.REVIFY_APP_ROOT || __dirname;
@@ -638,6 +639,109 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 
 const lyricsCache = new Map();
+const offlineInFlight = new Set();
+
+function getOfflineDir() {
+  const dir = getUserDataPath('offline-cache');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function trackOfflineKey(title, artist) {
+  const cleanArtist = (artist || '').split(/[,&]/)[0].trim();
+  const raw = `${title || ''}::${cleanArtist}`.toLowerCase();
+  return raw.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'track';
+}
+
+function readOfflineIndex() {
+  try {
+    const p = path.join(getOfflineDir(), 'index.json');
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch {}
+  return {};
+}
+
+function writeOfflineIndex(idx) {
+  try {
+    fs.writeFileSync(path.join(getOfflineDir(), 'index.json'), JSON.stringify(idx, null, 2), 'utf8');
+  } catch {}
+}
+
+async function cacheTrackOffline(track) {
+  if (!track || !track.title) return { ok: false };
+  const key = trackOfflineKey(track.title, track.artist);
+  if (offlineInFlight.has(key)) return { ok: true, pending: true };
+  offlineInFlight.add(key);
+
+  try {
+    const dir = getOfflineDir();
+    const idx = readOfflineIndex();
+    const existing = idx[key] || {};
+    let audioPath = existing.audioPath || '';
+    let coverPath = existing.coverPath || '';
+    let streamUrl = track.streamUrl || '';
+    let durationMs = track.durationMs || existing.durationMs || 0;
+
+    if (!audioPath || !fs.existsSync(audioPath)) {
+      if (!streamUrl || streamUrl.startsWith('file://')) {
+        const cleanArtist = (track.artist || '').split(/[,&]/)[0].trim();
+        const q = `${track.title || ''} ${cleanArtist}`.trim();
+        try {
+          const d = await fetch(`https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}`, {
+            signal: AbortSignal.timeout(6000),
+          }).then((r) => r.json());
+          const pick = d?.data?.results?.[0];
+          streamUrl = pick?.downloadUrl?.slice(-1)?.[0]?.link || '';
+          if (!durationMs && pick?.duration) durationMs = Number(pick.duration) * 1000;
+        } catch {}
+      }
+
+      if (streamUrl && streamUrl.startsWith('http')) {
+        const resp = await fetch(streamUrl, { signal: AbortSignal.timeout(30000) });
+        if (resp.ok) {
+          const buf = Buffer.from(await resp.arrayBuffer());
+          if (buf.length > 10240) {
+            const target = path.join(dir, `${key}.m4a`);
+            fs.writeFileSync(target, buf);
+            audioPath = target;
+          }
+        }
+      }
+    }
+
+    if ((!coverPath || !fs.existsSync(coverPath)) && track.cover && track.cover.startsWith('http')) {
+      try {
+        const cResp = await fetch(track.cover, { signal: AbortSignal.timeout(8000) });
+        if (cResp.ok) {
+          const cBuf = Buffer.from(await cResp.arrayBuffer());
+          if (cBuf.length > 512) {
+            const cTarget = path.join(dir, `${key}.jpg`);
+            fs.writeFileSync(cTarget, cBuf);
+            coverPath = cTarget;
+          }
+        }
+      } catch {}
+    }
+
+    idx[key] = {
+      ...existing,
+      key,
+      id: track.id || existing.id || `offline_${key}`,
+      title: track.title,
+      artist: track.artist || existing.artist || '',
+      durationMs,
+      audioPath,
+      coverPath,
+      cachedAt: Date.now(),
+    };
+    writeOfflineIndex(idx);
+    return { ok: Boolean(audioPath && fs.existsSync(audioPath)), audioPath };
+  } catch {
+    return { ok: false };
+  } finally {
+    offlineInFlight.delete(key);
+  }
+}
 
 function phoneticRomanize(text) {
   if (!text) return '';
@@ -807,6 +911,19 @@ ipcMain.handle('music:get-lyrics', async (_event, { title, artist }) => {
   const cleanArtist = (artist || '').split(/[,&]/)[0].trim();
   const q = `${title || ''} ${cleanArtist}`.trim();
   if (!q) return { ok: false };
+
+  const offKey = trackOfflineKey(title, artist);
+  const offIdx = readOfflineIndex();
+  const offHit = offIdx[offKey];
+  if (offHit && (offHit.syncedLyrics || offHit.plainLyrics)) {
+    return {
+      ok: true,
+      syncedLyrics: offHit.syncedLyrics || '',
+      plainLyrics: offHit.plainLyrics || '',
+      offline: true,
+    };
+  }
+
   if (lyricsCache.has(q)) return lyricsCache.get(q);
 
   try {
@@ -825,21 +942,43 @@ ipcMain.handle('music:get-lyrics', async (_event, { title, artist }) => {
       plainLyrics,
     };
     lyricsCache.set(q, res);
+    if (res.ok && (syncedLyrics || plainLyrics)) {
+      const idx = readOfflineIndex();
+      idx[offKey] = { ...(idx[offKey] || { key: offKey, title, artist }), syncedLyrics, plainLyrics };
+      writeOfflineIndex(idx);
+    }
     return res;
   } catch {
     return { ok: false, syncedLyrics: '', plainLyrics: '' };
   }
 });
 
-ipcMain.handle('music:resolve-stream', async (_event, { title, artist }) => {
+ipcMain.handle('music:resolve-stream', async (_event, { title, artist, cover, durationMs: hintDuration }) => {
   const cleanArtist = (artist || '').split(/[,&]/)[0].trim();
   const q = `${title || ''} ${cleanArtist}`.trim();
   if (!q) return { ok: false, url: null };
-  if (streamCache.has(q)) return { ok: true, ...streamCache.get(q) };
+
+  const offKey = trackOfflineKey(title, artist);
+  const offEntry = readOfflineIndex()[offKey];
+  if (offEntry?.audioPath && fs.existsSync(offEntry.audioPath)) {
+    return {
+      ok: true,
+      url: pathToFileURL(offEntry.audioPath).href,
+      coverUrl: offEntry.coverPath && fs.existsSync(offEntry.coverPath) ? pathToFileURL(offEntry.coverPath).href : '',
+      durationMs: offEntry.durationMs || hintDuration || 0,
+      offline: true,
+    };
+  }
+
+  if (streamCache.has(q)) {
+    const cached = streamCache.get(q);
+    cacheTrackOffline({ title, artist, cover, streamUrl: cached.url, durationMs: cached.durationMs });
+    return { ok: true, ...cached };
+  }
 
   try {
     const url = `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}`;
-    const d = await fetch(url).then((r) => r.json());
+    const d = await fetch(url, { signal: AbortSignal.timeout(6000) }).then((r) => r.json());
     const results = d?.data?.results || [];
     const pick = results[0];
     const link = pick?.downloadUrl?.slice(-1)?.[0]?.link || null;
@@ -847,10 +986,32 @@ ipcMain.handle('music:resolve-stream', async (_event, { title, artist }) => {
     if (link) {
       const payload = { url: link, durationMs };
       streamCache.set(q, payload);
+      cacheTrackOffline({ title, artist, cover, streamUrl: link, durationMs });
       return { ok: true, ...payload };
     }
   } catch {}
   return { ok: false, url: null };
+});
+
+ipcMain.handle('music:cache-track', async (_event, track) => {
+  return await cacheTrackOffline(track);
+});
+
+ipcMain.handle('music:get-offline-tracks', async () => {
+  const idx = readOfflineIndex();
+  const tracks = Object.values(idx)
+    .filter((e) => e.audioPath && fs.existsSync(e.audioPath))
+    .sort((a, b) => (b.cachedAt || 0) - (a.cachedAt || 0))
+    .map((e) => ({
+      id: e.id || `offline_${e.key}`,
+      title: e.title,
+      artist: e.artist,
+      cover: e.coverPath && fs.existsSync(e.coverPath) ? pathToFileURL(e.coverPath).href : '',
+      durationMs: e.durationMs || 0,
+      streamUrl: pathToFileURL(e.audioPath).href,
+      offline: true,
+    }));
+  return { ok: true, tracks };
 });
 
 ipcMain.handle('music:search-songs', async (_event, query) => {
@@ -888,6 +1049,22 @@ ipcMain.handle('music:search-songs', async (_event, query) => {
     }));
     return { ok: true, tracks };
   } catch (e) {
+    // Offline fallback: search locally cached tracks
+    const idx = readOfflineIndex();
+    const ql = q.toLowerCase();
+    const offlineMatches = Object.values(idx)
+      .filter((item) => item.audioPath && fs.existsSync(item.audioPath) && (`${item.title} ${item.artist}`.toLowerCase().includes(ql)))
+      .slice(0, 10)
+      .map((item) => ({
+        id: item.id || `offline_${item.key}`,
+        title: item.title,
+        artist: item.artist,
+        cover: item.coverPath && fs.existsSync(item.coverPath) ? pathToFileURL(item.coverPath).href : '',
+        durationMs: item.durationMs || 0,
+        streamUrl: pathToFileURL(item.audioPath).href,
+        offline: true,
+      }));
+    if (offlineMatches.length > 0) return { ok: true, tracks: offlineMatches, offline: true };
     return { ok: false, tracks: [], error: e.message };
   }
 });
@@ -991,6 +1168,22 @@ ipcMain.handle('music:artist-tracks', async (_event, artistName) => {
       }));
     return { ok: true, tracks };
   } catch (e) {
+    // Offline fallback: search locally cached tracks
+    const idx = readOfflineIndex();
+    const ql = q.toLowerCase();
+    const offlineMatches = Object.values(idx)
+      .filter((item) => item.audioPath && fs.existsSync(item.audioPath) && (`${item.title} ${item.artist}`.toLowerCase().includes(ql)))
+      .slice(0, 10)
+      .map((item) => ({
+        id: item.id || `offline_${item.key}`,
+        title: item.title,
+        artist: item.artist,
+        cover: item.coverPath && fs.existsSync(item.coverPath) ? pathToFileURL(item.coverPath).href : '',
+        durationMs: item.durationMs || 0,
+        streamUrl: pathToFileURL(item.audioPath).href,
+        offline: true,
+      }));
+    if (offlineMatches.length > 0) return { ok: true, tracks: offlineMatches, offline: true };
     return { ok: false, tracks: [], error: e.message };
   }
 });
