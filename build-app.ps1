@@ -13,7 +13,8 @@ if (Test-Path (Join-Path $outDir 'electron.exe')) {
   $exePath = Join-Path $outDir 'Revify.exe'
   Rename-Item -Path (Join-Path $outDir 'electron.exe') -NewName 'Revify.exe' -Force
   $icoPath = Join-Path $root 'assets\revify-logo.ico'
-  node -e "const rcedit = require('rcedit'); (async () => { await rcedit(process.argv[1], { icon: process.argv[2], 'version-string': { ProductName: 'Revify', FileDescription: 'Revify', CompanyName: 'Revify' } }); })().catch(e => { console.error(e); process.exit(1); });" "$exePath" "$icoPath"
+  node -e "const { rcedit } = require('rcedit'); (async () => { await rcedit(process.argv[1], { icon: process.argv[2], 'version-string': { ProductName: 'Revify', FileDescription: 'Revify', CompanyName: 'Revify' } }); })().catch(e => { console.error(e); process.exit(1); });" "$exePath" "$icoPath"
+  if ($LASTEXITCODE -ne 0) { throw "rcedit failed" }
 }
 
 # Remove default electron.asar if present and create resources/app
