@@ -2815,8 +2815,9 @@ button {
 .now-playing-panel {
   width: 304px;
   flex-shrink: 0;
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, var(--bg-card) 26%);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -2832,18 +2833,20 @@ button {
 }
 
 .np-head-title {
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .np-cover-wrap {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 10px;
+  border-radius: 14px;
   overflow: hidden;
   background: #1a1a1f;
   flex-shrink: 0;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72);
 }
 
 .np-cover {
@@ -2877,22 +2880,22 @@ button {
 .np-lyrics-card {
   flex: 1;
   min-height: 0;
-  background: linear-gradient(180deg, #1b1b21 0%, #141418 100%);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%);
+  border: none;
   border-radius: 14px;
-  padding: 16px 16px 12px;
+  padding: 14px 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   overflow: hidden;
 }
 
 .np-lyrics-label {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.45);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
 }
 
 .np-lyrics-scroll {
@@ -2902,12 +2905,12 @@ button {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 2px 24px;
+  gap: 13px;
+  padding: 16px 4px 28px;
   scroll-behavior: smooth;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 86%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 86%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 84%, transparent 100%);
 }
 
 .np-lyrics-scroll::-webkit-scrollbar {
@@ -2915,24 +2918,28 @@ button {
 }
 
 .lyric-line {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 700;
-  line-height: 1.45;
-  letter-spacing: -0.01em;
-  color: rgba(255, 255, 255, 0.34);
+  line-height: 1.42;
+  letter-spacing: -0.015em;
+  color: rgba(255, 255, 255, 0.44);
   cursor: pointer;
   transform-origin: left center;
-  transition: color 0.25s ease, transform 0.3s var(--ease-expo), text-shadow 0.25s ease;
+  transition: color 0.25s ease, transform 0.3s var(--ease-expo), text-shadow 0.25s ease, opacity 0.25s ease;
+}
+
+.lyric-line.past {
+  color: rgba(255, 255, 255, 0.22);
 }
 
 .lyric-line:hover {
-  color: rgba(255, 255, 255, 0.76);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .lyric-line.active {
   color: #ffffff;
-  transform: scale(1.04);
-  text-shadow: 0 0 18px rgba(255, 255, 255, 0.22);
+  transform: scale(1.045);
+  text-shadow: 0 0 20px rgba(255, 255, 255, 0.26);
 }
 
 /* Workspace Center Minimal Identity */

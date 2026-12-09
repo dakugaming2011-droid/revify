@@ -486,7 +486,10 @@
     if (nextIdx === activeLyricIdx) return;
     activeLyricIdx = nextIdx;
     const nodes = npLyricsScroll.querySelectorAll('.lyric-line');
-    nodes.forEach((n, i) => n.classList.toggle('active', i === activeLyricIdx));
+    nodes.forEach((n, i) => {
+      n.classList.toggle('active', i === activeLyricIdx);
+      n.classList.toggle('past', activeLyricIdx >= 0 && i < activeLyricIdx);
+    });
     const activeNode = nodes[activeLyricIdx];
     if (activeLyricIdx >= 0 && activeNode) {
       const boxRect = npLyricsScroll.getBoundingClientRect();
