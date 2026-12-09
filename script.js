@@ -708,6 +708,35 @@
       .join('');
   };
 
+  const offlineBgQueue = [];
+  const offlineBgSeen = new Set();
+  let offlineBgRunning = false;
+
+  const enqueueOfflineCache = (tracks) => {
+    if (!isElectron || !window.revifyBridge.cacheTrack || !navigator.onLine) return;
+    for (const t of (tracks || [])) {
+      if (!t || !t.title) continue;
+      const k = `${t.title}::${(t.artist || '').split(/[,&]/)[0]}`.toLowerCase().trim();
+      if (offlineBgSeen.has(k)) continue;
+      offlineBgSeen.add(k);
+      offlineBgQueue.push(t);
+    }
+    if (offlineBgRunning) return;
+    offlineBgRunning = true;
+    (async () => {
+      while (offlineBgQueue.length > 0) {
+        if (!navigator.onLine) {
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
+        }
+        const next = offlineBgQueue.shift();
+        await window.revifyBridge.cacheTrack(next).catch(() => {});
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      offlineBgRunning = false;
+    })();
+  };
+
   const renderTrendingFeed = async (favNames) => {
     const targets = favNames && favNames.length > 0 ? favNames.slice(0, 5) : [];
     if (targets.length === 0) {
@@ -716,8 +745,8 @@
     }
 
     trendingRow.innerHTML = `<div class="lib-empty-sub">Loading trending songs...</div>`;
-    const batches = await Promise.all(targets.map((name) => fetchTracksForArtist(name)));
-    const combined = [];
+    let batches = await Promise.all(targets.map((name) => fetchTracksForArtist(name).catch(() => [])));
+    let combined = [];
     const seen = new Set();
     for (let round = 0; round < 3; round++) {
       for (const list of batches) {
@@ -728,6 +757,11 @@
         }
       }
     }
+    if (combined.length === 0 && isElectron && window.revifyBridge.getOfflineTracks) {
+      const offRes = await window.revifyBridge.getOfflineTracks().catch(() => null);
+      if (offRes?.ok && offRes.tracks?.length > 0) combined = offRes.tracks;
+    }
+    enqueueOfflineCache(combined.slice(0, 16));
 
     const cardsHtml = combined
       .slice(0, 16)
@@ -849,6 +883,7 @@
     } catch {
       currentArtistTracks = [];
     }
+    enqueueOfflineCache(currentArtistTracks.slice(0, 12));
     renderArtistTracks(currentArtistTracks);
   };
 
@@ -2658,6 +2693,15 @@
       }
       applyPrefs();
       renderApp();
+      if (session) {
+        const libTracks = [
+          ...(session.history || []),
+          ...(session.likedSongs || []),
+          ...(session.savedSongs || []),
+          ...((session.playlists || []).flatMap((p) => p.songs || [])),
+        ];
+        enqueueOfflineCache(libTracks);
+      }
     });
   }
 

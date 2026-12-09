@@ -672,6 +672,8 @@ function writeOfflineIndex(idx) {
 
 async function cacheTrackOffline(track) {
   if (!track || !track.title) return { ok: false };
+  const cleanArtist = (track.artist || '').split(/[,&]/)[0].trim();
+  const q = `${track.title || ''} ${cleanArtist}`.trim();
   const key = trackOfflineKey(track.title, track.artist);
   if (offlineInFlight.has(key)) return { ok: true, pending: true };
   offlineInFlight.add(key);
@@ -722,6 +724,20 @@ async function cacheTrackOffline(track) {
             fs.writeFileSync(cTarget, cBuf);
             coverPath = cTarget;
           }
+        }
+      } catch {}
+    }
+
+    if (lyricsCache.has(q)) {
+      // ignore
+    } else if (!existing.syncedLyrics && !existing.plainLyrics) {
+      try {
+        const lUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+        const lList = await fetch(lUrl, { headers: { 'User-Agent': 'RevifyApp/1.0' }, signal: AbortSignal.timeout(4000) }).then((r) => r.json());
+        const lHit = (Array.isArray(lList) ? lList : []).find((x) => x.syncedLyrics) || lList?.[0];
+        if (lHit) {
+          existing.syncedLyrics = lHit.syncedLyrics ? await romanizeLyricsIfNeeded(lHit.syncedLyrics) : '';
+          existing.plainLyrics = !existing.syncedLyrics && lHit.plainLyrics ? await romanizeLyricsIfNeeded(lHit.plainLyrics) : '';
         }
       } catch {}
     }
