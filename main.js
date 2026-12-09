@@ -590,6 +590,75 @@ function decodeHtml(str) {
   return (str || '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
 }
 
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
+
+const lyricsCache = new Map();
+
+async function romanizeLyricsIfNeeded(text) {
+  if (!text) return '';
+  // Check if text contains non-Latin script (e.g., Gurmukhi, Devanagari, Urdu/Arabic, Hangul, Kana)
+  if (!/[\u0600-\u06FF\u0900-\u0D7F\u3040-\u30FF\uAC00-\uD7AF]/.test(text)) {
+    return text;
+  }
+  const { meloApiKey } = readConfig();
+  if (!meloApiKey) return text;
+
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(meloApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [{
+              text: `Transliterate (romanize) these song lyrics into English/Latin letters ONLY (do NOT translate the meaning—keep the original Punjabi/Hindi/etc. words written in English letters). Keep EVERY [mm:ss.xx] timestamp and line break exact:\n\n${text}`,
+            }],
+          }],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 2500 },
+        }),
+      }
+    );
+    if (!resp.ok) return text;
+    const data = await resp.json();
+    const out = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+    return out || text;
+  } catch {
+    return text;
+  }
+}
+
+ipcMain.handle('music:get-lyrics', async (_event, { title, artist }) => {
+  const cleanArtist = (artist || '').split(/[,&]/)[0].trim();
+  const q = `${title || ''} ${cleanArtist}`.trim();
+  if (!q) return { ok: false };
+  if (lyricsCache.has(q)) return lyricsCache.get(q);
+
+  try {
+    const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+    const list = await fetch(url, { headers: { 'User-Agent': 'RevifyApp/1.0' } }).then((r) => r.json());
+    const hit = (Array.isArray(list) ? list : []).find((x) => x.syncedLyrics) || list?.[0];
+    let syncedLyrics = hit?.syncedLyrics || '';
+    let plainLyrics = hit?.plainLyrics || '';
+
+    if (syncedLyrics) syncedLyrics = await romanizeLyricsIfNeeded(syncedLyrics);
+    else if (plainLyrics) plainLyrics = await romanizeLyricsIfNeeded(plainLyrics);
+
+    const res = {
+      ok: Boolean(hit),
+      syncedLyrics,
+      plainLyrics,
+    };
+    lyricsCache.set(q, res);
+    return res;
+  } catch {
+    return { ok: false, syncedLyrics: '', plainLyrics: '' };
+  }
+});
+
 ipcMain.handle('music:resolve-stream', async (_event, { title, artist }) => {
   const cleanArtist = (artist || '').split(/[,&]/)[0].trim();
   const q = `${title || ''} ${cleanArtist}`.trim();
@@ -968,14 +1037,32 @@ function githubHeaders() {
   return h;
 }
 
-ipcMain.handle('app:check-update', async () => {
+async function getRemoteMainSha() {
   try {
     const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, {
       headers: githubHeaders(),
     });
-    if (!resp.ok) return { updateAvailable: false };
-    const data = await resp.json();
-    const remoteSha = data.sha || '';
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.sha) return data.sha;
+    }
+  } catch {}
+
+  // Fallback for private repo using authenticated local git credentials
+  try {
+    const { stdout } = await execFileAsync('git', ['ls-remote', `https://github.com/${GITHUB_REPO}.git`, 'refs/heads/main'], {
+      cwd: __dirname,
+      timeout: 8000,
+    });
+    const sha = (stdout || '').trim().split(/\s+/)[0];
+    if (sha && sha.length >= 7) return sha;
+  } catch {}
+  return '';
+}
+
+ipcMain.handle('app:check-update', async () => {
+  try {
+    const remoteSha = await getRemoteMainSha();
     const localSha = getLocalCommit();
     if (remoteSha && localSha && remoteSha !== localSha) {
       return { updateAvailable: true, remoteSha };
@@ -988,18 +1075,13 @@ ipcMain.handle('app:check-update', async () => {
 
 ipcMain.handle('app:apply-update', async () => {
   try {
-    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, {
-      headers: githubHeaders(),
-    });
-    if (!resp.ok) return { ok: false, error: 'GitHub unreachable' };
-    const commitData = await resp.json();
-    const remoteSha = commitData.sha;
+    const remoteSha = await getRemoteMainSha();
+    if (!remoteSha) return { ok: false, error: 'GitHub unreachable' };
 
     const liveDir = getUserDataPath('live-update');
     fs.mkdirSync(liveDir, { recursive: true });
     fs.mkdirSync(path.join(liveDir, 'assets'), { recursive: true });
 
-    // Copy bundled assets first so local assets stay intact
     const srcAssets = path.join(__dirname, 'assets');
     if (fs.existsSync(srcAssets)) {
       for (const f of fs.readdirSync(srcAssets)) {
@@ -1007,12 +1089,24 @@ ipcMain.handle('app:apply-update', async () => {
       }
     }
 
+    let fetchedCount = 0;
     for (const file of UPDATE_FILES) {
       const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${file}`;
       const r = await fetch(rawUrl, { headers: githubHeaders() });
       if (r.ok) {
-        const content = await r.text();
-        fs.writeFileSync(path.join(liveDir, file), content, 'utf8');
+        fs.writeFileSync(path.join(liveDir, file), await r.text(), 'utf8');
+        fetchedCount++;
+      }
+    }
+
+    // Fallback for private repo: fetch via git into live-update
+    if (fetchedCount === 0 && fs.existsSync(path.join(__dirname, '.git'))) {
+      await execFileAsync('git', ['fetch', 'origin', 'main'], { cwd: __dirname, timeout: 15000 });
+      for (const file of UPDATE_FILES) {
+        try {
+          const { stdout } = await execFileAsync('git', ['show', `origin/main:${file}`], { cwd: __dirname, maxBuffer: 10 * 1024 * 1024 });
+          fs.writeFileSync(path.join(liveDir, file), stdout, 'utf8');
+        } catch {}
       }
     }
 

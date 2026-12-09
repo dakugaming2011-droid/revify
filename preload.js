@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('revifyBridge', {
   getArtistAlbums: (artistName) => ipcRenderer.invoke('music:artist-albums', artistName),
   searchSongs: (query) => ipcRenderer.invoke('music:search-songs', query),
   resolveStream: (title, artist) => ipcRenderer.invoke('music:resolve-stream', { title, artist }),
+  getLyrics: (title, artist) => ipcRenderer.invoke('music:get-lyrics', { title, artist }),
   meloChat: (payload) => ipcRenderer.invoke('melo:chat', payload),
   meloAnalyzeSuggestions: (userContext) => ipcRenderer.invoke('melo:analyze-suggestions', userContext),
   checkUpdate: () => ipcRenderer.invoke('app:check-update'),

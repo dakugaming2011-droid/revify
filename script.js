@@ -70,6 +70,18 @@
   const playerSeekFill = document.getElementById('playerSeekFill');
   const playerVolTrack = document.getElementById('playerVolTrack');
   const playerVolFill = document.getElementById('playerVolFill');
+  const playerLyricsBtn = document.getElementById('playerLyricsBtn');
+
+  // Right-Side Now Playing & Synced Lyrics Panel
+  const nowPlayingPanel = document.getElementById('nowPlayingPanel');
+  const npCloseBtn = document.getElementById('npCloseBtn');
+  const npCover = document.getElementById('npCover');
+  const npTitle = document.getElementById('npTitle');
+  const npArtist = document.getElementById('npArtist');
+  const npLyricsScroll = document.getElementById('npLyricsScroll');
+  let syncedLines = [];
+  let activeLyricIdx = -1;
+  let npPanelDismissed = false;
   const artistView = document.getElementById('artistView');
   const artistHeroBg = document.getElementById('artistHeroBg');
   const artistHeroName = document.getElementById('artistHeroName');
@@ -393,6 +405,8 @@
       playerTotTime.textContent = '0:00';
       playerSeekFill.style.width = '0%';
       playerLikeBtn.classList.remove('active');
+      nowPlayingPanel.hidden = true;
+      playerLyricsBtn.classList.remove('active');
       return;
     }
     playerDock.classList.toggle('playing', isPlayingState);
@@ -402,6 +416,80 @@
     const s = getSession();
     const liked = (s?.likedSongs || []).some((x) => x.id === currentTrackObj.id);
     playerLikeBtn.classList.toggle('active', liked);
+
+    if (!npPanelDismissed) {
+      nowPlayingPanel.hidden = false;
+      playerLyricsBtn.classList.add('active');
+    }
+    npCover.src = currentTrackObj.cover || 'assets/revify-logo.png';
+    npTitle.textContent = currentTrackObj.title || '';
+    npArtist.textContent = currentTrackObj.artist || '';
+  };
+
+  const parseLrc = (lrc) => {
+    const out = [];
+    for (const line of (lrc || '').split('\n')) {
+      const m = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+      if (m) {
+        const timeSec = Number(m[1]) * 60 + Number(m[2]);
+        const text = m[3].trim();
+        if (text) out.push({ timeSec, text });
+      }
+    }
+    return out;
+  };
+
+  const loadLyricsForTrack = async (track) => {
+    syncedLines = [];
+    activeLyricIdx = -1;
+    npLyricsScroll.innerHTML = `<div class="lib-empty-sub">Loading lyrics...</div>`;
+
+    let res = { ok: false, syncedLyrics: '', plainLyrics: '' };
+    if (isElectron && window.revifyBridge.getLyrics) {
+      res = await window.revifyBridge.getLyrics(track.title, track.artist);
+    } else {
+      try {
+        const cleanArtist = (track.artist || '').split(/[,&]/)[0].trim();
+        const list = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(`${track.title} ${cleanArtist}`)}`).then((r) => r.json());
+        const hit = (Array.isArray(list) ? list : []).find((x) => x.syncedLyrics) || list?.[0];
+        if (hit) res = { ok: true, syncedLyrics: hit.syncedLyrics || '', plainLyrics: hit.plainLyrics || '' };
+      } catch {}
+    }
+
+    if (playingTrackId !== track.id) return;
+
+    if (res.syncedLyrics) {
+      syncedLines = parseLrc(res.syncedLyrics);
+      if (syncedLines.length > 0) {
+        npLyricsScroll.innerHTML = syncedLines
+          .map((l, i) => `<div class="lyric-line" data-lyric-idx="${i}">${l.text}</div>`)
+          .join('');
+        return;
+      }
+    }
+
+    if (res.plainLyrics) {
+      const lines = res.plainLyrics.split('\n').filter((l) => l.trim());
+      npLyricsScroll.innerHTML = lines.map((l) => `<div class="lyric-line">${l}</div>`).join('');
+    } else {
+      npLyricsScroll.innerHTML = `<div class="lib-empty-sub">No lyrics found for this track.</div>`;
+    }
+  };
+
+  const updateSyncedLyrics = (curSec) => {
+    if (syncedLines.length === 0) return;
+    let nextIdx = -1;
+    for (let i = 0; i < syncedLines.length; i++) {
+      if (curSec >= syncedLines[i].timeSec) nextIdx = i;
+      else break;
+    }
+    if (nextIdx === activeLyricIdx) return;
+    activeLyricIdx = nextIdx;
+    const nodes = npLyricsScroll.querySelectorAll('.lyric-line');
+    nodes.forEach((n, i) => n.classList.toggle('active', i === activeLyricIdx));
+    if (activeLyricIdx >= 0 && nodes[activeLyricIdx]) {
+      nodes[activeLyricIdx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   };
 
   const playSongItem = async (track, queue = null, idx = 0) => {
@@ -437,6 +525,7 @@
     playerSeekFill.style.width = '0%';
     playerTotTime.textContent = track.durationMs ? formatMs(track.durationMs) : '0:00';
     syncPlayerUI(true);
+    loadLyricsForTrack(track);
 
     // Resolve full-length audio stream (320kbps MP4/AAC) instead of 30s preview
     let audioSrc = track.streamUrl || null;
@@ -465,6 +554,7 @@
         if (!currentAudio || !currentAudio.duration || isSeeking) return;
         playerCurTime.textContent = formatSec(currentAudio.currentTime);
         playerSeekFill.style.width = `${Math.min(100, (currentAudio.currentTime / currentAudio.duration) * 100)}%`;
+        updateSyncedLyrics(currentAudio.currentTime);
       });
       currentAudio.addEventListener('ended', () => {
         if (isRepeat) {
@@ -2467,6 +2557,29 @@
   meloChips.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-melo-prompt]');
     if (chip) sendToMelo(chip.dataset.meloPrompt);
+  });
+
+  npCloseBtn.addEventListener('click', () => {
+    npPanelDismissed = true;
+    nowPlayingPanel.hidden = true;
+    playerLyricsBtn.classList.remove('active');
+  });
+
+  playerLyricsBtn.addEventListener('click', () => {
+    if (!currentTrackObj) return;
+    npPanelDismissed = !nowPlayingPanel.hidden;
+    nowPlayingPanel.hidden = npPanelDismissed;
+    playerLyricsBtn.classList.toggle('active', !npPanelDismissed);
+  });
+
+  npLyricsScroll.addEventListener('click', (e) => {
+    const line = e.target.closest('[data-lyric-idx]');
+    if (!line || !currentAudio) return;
+    const item = syncedLines[Number(line.dataset.lyricIdx)];
+    if (item && isFinite(item.timeSec)) {
+      currentAudio.currentTime = item.timeSec;
+      updateSyncedLyrics(item.timeSec);
+    }
   });
 
   // Boot: Play launch splash animation on every start, then reveal workspace or auth
