@@ -1038,7 +1038,7 @@ ipcMain.handle('music:search-songs', async (_event, query) => {
   if (!q) return { ok: true, tracks: [] };
   try {
     const url = `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(q)}`;
-    const d = await fetch(url).then((r) => r.json());
+    const d = await fetch(url, { signal: AbortSignal.timeout(4000) }).then((r) => r.json());
     const results = d?.data?.results || [];
     const tracks = results.slice(0, 10).map((r) => ({
       id: `saavn_${r.id}`,
@@ -1057,7 +1057,7 @@ ipcMain.handle('music:search-songs', async (_event, query) => {
     itunesUrl.searchParams.set('term', q);
     itunesUrl.searchParams.set('entity', 'song');
     itunesUrl.searchParams.set('limit', '10');
-    const data = await fetch(itunesUrl.toString()).then((r) => r.json());
+    const data = await fetch(itunesUrl.toString(), { signal: AbortSignal.timeout(4000) }).then((r) => r.json());
     const tracks = (data.results || []).map((r) => ({
       id: String(r.trackId),
       title: r.trackName,

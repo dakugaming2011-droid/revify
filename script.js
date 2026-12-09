@@ -1780,6 +1780,7 @@
 
     if (globalSearchInput.value.trim() !== q) return;
     lastSearchSongs = songs;
+    if (songs.length > 0 && navigator.onLine) enqueueOfflineCache(songs.slice(0, 3));
 
     if (songs.length === 0) {
       searchDropdown.innerHTML = `<div class="search-empty">No songs found for "${q}"</div>`;
