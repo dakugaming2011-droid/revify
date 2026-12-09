@@ -20,6 +20,9 @@ if (!process.env.REVIFY_LIVE_MAIN) {
 const http = require('http');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
+if (process.env.REVIFY_APP_ROOT) {
+  module.paths.unshift(path.join(process.env.REVIFY_APP_ROOT, 'node_modules'));
+}
 const Redis = require('ioredis');
 
 const APP_ROOT = process.env.REVIFY_APP_ROOT || __dirname;
@@ -1502,6 +1505,12 @@ ipcMain.handle('app:apply-update', async () => {
 
     if (fetchedCount < 3 || !fs.existsSync(path.join(liveDir, 'index.html'))) {
       return { ok: false, error: 'Failed to download update files' };
+    }
+
+    const liveNm = path.join(liveDir, 'node_modules');
+    const rootNm = path.join(APP_ROOT, 'node_modules');
+    if (!fs.existsSync(liveNm) && fs.existsSync(rootNm)) {
+      try { fs.symlinkSync(rootNm, liveNm, 'junction'); } catch {}
     }
 
     fs.writeFileSync(path.join(liveDir, 'version.json'), JSON.stringify({ version: '1.0.0', commit: remoteSha }, null, 2));
