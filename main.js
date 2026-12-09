@@ -596,6 +596,133 @@ const execFileAsync = promisify(execFile);
 
 const lyricsCache = new Map();
 
+function phoneticRomanize(text) {
+  if (!text) return '';
+
+  const gurmukhiVowels = {
+    '\u0A05': 'a', '\u0A06': 'aa', '\u0A07': 'i', '\u0A08': 'ee',
+    '\u0A09': 'u', '\u0A0A': 'oo', '\u0A0F': 'e', '\u0A10': 'ai',
+    '\u0A13': 'o', '\u0A14': 'au', '\u0A72': 'i', '\u0A73': 'u',
+  };
+  const gurmukhiConsonants = {
+    '\u0A15': 'k', '\u0A16': 'kh', '\u0A17': 'g', '\u0A18': 'gh', '\u0A19': 'ng',
+    '\u0A1A': 'ch', '\u0A1B': 'chh', '\u0A1C': 'j', '\u0A1D': 'jh', '\u0A1E': 'ny',
+    '\u0A1F': 't', '\u0A20': 'th', '\u0A21': 'd', '\u0A22': 'dh', '\u0A23': 'n',
+    '\u0A24': 't', '\u0A25': 'th', '\u0A26': 'd', '\u0A27': 'dh', '\u0A28': 'n',
+    '\u0A2A': 'p', '\u0A2B': 'ph', '\u0A2C': 'b', '\u0A2D': 'bh', '\u0A2E': 'm',
+    '\u0A2F': 'y', '\u0A30': 'r', '\u0A32': 'l', '\u0A33': 'l', '\u0A35': 'v',
+    '\u0A36': 'sh', '\u0A38': 's', '\u0A39': 'h', '\u0A59': 'kh', '\u0A5A': 'g',
+    '\u0A5B': 'z', '\u0A5C': 'r', '\u0A5E': 'f',
+  };
+  const gurmukhiMatras = {
+    '\u0A3E': 'aa', '\u0A3F': 'i', '\u0A40': 'ee', '\u0A41': 'u', '\u0A42': 'oo',
+    '\u0A47': 'e', '\u0A48': 'ai', '\u0A4B': 'o', '\u0A4C': 'au',
+  };
+  const gurmukhiDigits = {
+    '\u0A66': '0', '\u0A67': '1', '\u0A68': '2', '\u0A69': '3', '\u0A6A': '4',
+    '\u0A6B': '5', '\u0A6C': '6', '\u0A6D': '7', '\u0A6E': '8', '\u0A6F': '9',
+  };
+
+  const devVowels = {
+    '\u0905': 'a', '\u0906': 'aa', '\u0907': 'i', '\u0908': 'ee',
+    '\u0909': 'u', '\u090A': 'oo', '\u090B': 'ri', '\u090F': 'e',
+    '\u0910': 'ai', '\u0913': 'o', '\u0914': 'au',
+  };
+  const devConsonants = {
+    '\u0915': 'k', '\u0916': 'kh', '\u0917': 'g', '\u0918': 'gh', '\u0919': 'ng',
+    '\u091A': 'ch', '\u091B': 'chh', '\u091C': 'j', '\u091D': 'jh', '\u091E': 'ny',
+    '\u091F': 't', '\u0920': 'th', '\u0921': 'd', '\u0922': 'dh', '\u0923': 'n',
+    '\u0924': 't', '\u0925': 'th', '\u0926': 'd', '\u0927': 'dh', '\u0928': 'n',
+    '\u092A': 'p', '\u092B': 'ph', '\u092C': 'b', '\u092D': 'bh', '\u092E': 'm',
+    '\u092F': 'y', '\u0930': 'r', '\u0932': 'l', '\u0935': 'v', '\u0936': 'sh',
+    '\u0937': 'sh', '\u0938': 's', '\u0939': 'h', '\u0958': 'q', '\u0959': 'kh',
+    '\u095A': 'g', '\u095B': 'z', '\u095C': 'r', '\u095D': 'rh', '\u095E': 'f',
+  };
+  const devMatras = {
+    '\u093E': 'aa', '\u093F': 'i', '\u0940': 'ee', '\u0941': 'u', '\u0942': 'oo',
+    '\u0943': 'ri', '\u0947': 'e', '\u0948': 'ai', '\u094B': 'o', '\u094C': 'au',
+  };
+  const devDigits = {
+    '\u0966': '0', '\u0967': '1', '\u0968': '2', '\u0969': '3', '\u096A': '4',
+    '\u096B': '5', '\u096C': '6', '\u096D': '7', '\u096E': '8', '\u096F': '9',
+  };
+
+  // Pre-compose nukta pairs if decomposed
+  const normalized = text
+    .replace(/\u0A38\u0A3C/g, '\u0A36')
+    .replace(/\u0A16\u0A3C/g, '\u0A59')
+    .replace(/\u0A17\u0A3C/g, '\u0A5A')
+    .replace(/\u0A1C\u0A3C/g, '\u0A5B')
+    .replace(/\u0A2B\u0A3C/g, '\u0A5E')
+    .replace(/\u0A32\u0A3C/g, '\u0A33')
+    .replace(/\u0915\u093C/g, '\u0958')
+    .replace(/\u0916\u093C/g, '\u0959')
+    .replace(/\u0917\u093C/g, '\u095A')
+    .replace(/\u091C\u093C/g, '\u095B')
+    .replace(/\u0921\u093C/g, '\u095C')
+    .replace(/\u0922\u093C/g, '\u095D')
+    .replace(/\u092B\u093C/g, '\u095E');
+
+  const isIndicChar = (c) => /[\u0900-\u097F\u0A00-\u0A7F]/.test(c);
+  let out = '';
+  let geminate = false;
+
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
+    const next = normalized[i + 1] || '';
+
+    if (ch === '\u0A71') {
+      geminate = true;
+      continue;
+    }
+
+    if (gurmukhiDigits[ch]) { out += gurmukhiDigits[ch]; continue; }
+    if (devDigits[ch]) { out += devDigits[ch]; continue; }
+    if (ch === '\u0A02' || ch === '\u0A70' || ch === '\u0A01' || ch === '\u0902' || ch === '\u0901') {
+      out += 'n';
+      continue;
+    }
+    if (ch === '\u0903') { out += 'h'; continue; }
+    if (ch === '\u0A4D' || ch === '\u094D' || ch === '\u0A3C' || ch === '\u093C') {
+      continue;
+    }
+
+    if (gurmukhiVowels[ch]) { out += gurmukhiVowels[ch]; continue; }
+    if (devVowels[ch]) { out += devVowels[ch]; continue; }
+
+    const cons = gurmukhiConsonants[ch] || devConsonants[ch];
+    if (cons) {
+      if (geminate) {
+        out += cons[0];
+        geminate = false;
+      }
+      out += cons;
+      const matra = gurmukhiMatras[next] || devMatras[next];
+      if (matra) {
+        out += matra;
+        i++;
+      } else if (next === '\u0A4D' || next === '\u094D') {
+        i++;
+      } else {
+        const after = normalized[i + 1] || '';
+        const after2 = normalized[i + 2] || '';
+        if (isIndicChar(after) || (after === '\u0A71' && isIndicChar(after2))) {
+          out += 'a';
+        }
+      }
+      continue;
+    }
+
+    if (gurmukhiMatras[ch]) { out += gurmukhiMatras[ch]; continue; }
+    if (devMatras[ch]) { out += devMatras[ch]; continue; }
+
+    geminate = false;
+    out += ch;
+  }
+
+  return out;
+}
+
 async function romanizeLyricsIfNeeded(text) {
   if (!text) return '';
   // Check if text contains non-Latin script (e.g., Gurmukhi, Devanagari, Urdu/Arabic, Hangul, Kana)
@@ -603,7 +730,7 @@ async function romanizeLyricsIfNeeded(text) {
     return text;
   }
   const { meloApiKey } = readConfig();
-  if (!meloApiKey) return text;
+  if (!meloApiKey) return phoneticRomanize(text);
 
   try {
     const resp = await fetch(
@@ -622,12 +749,13 @@ async function romanizeLyricsIfNeeded(text) {
         }),
       }
     );
-    if (!resp.ok) return text;
+    if (!resp.ok) return phoneticRomanize(text);
     const data = await resp.json();
     const out = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-    return out || text;
+    if (!out) return phoneticRomanize(text);
+    return /[\u0900-\u097F\u0A00-\u0A7F]/.test(out) ? phoneticRomanize(out) : out;
   } catch {
-    return text;
+    return phoneticRomanize(text);
   }
 }
 
