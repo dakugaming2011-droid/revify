@@ -750,12 +750,13 @@ function phoneticRomanize(text) {
 
 async function romanizeLyricsIfNeeded(text) {
   if (!text) return '';
-  // Check if text contains non-Latin script (e.g., Gurmukhi, Devanagari, Urdu/Arabic, Hangul, Kana)
-  if (!/[\u0600-\u06FF\u0900-\u0D7F\u3040-\u30FF\uAC00-\uD7AF]/.test(text)) {
-    return text;
+  const pre = phoneticRomanize(text);
+  // Return immediately for English, Gurmukhi, and Devanagari (0ms local transliteration)
+  if (!/[\u0600-\u06FF\u0980-\u0D7F\u3040-\u30FF\uAC00-\uD7AF]/.test(pre)) {
+    return pre;
   }
   const { meloApiKey } = readConfig();
-  if (!meloApiKey) return phoneticRomanize(text);
+  if (!meloApiKey) return pre;
 
   try {
     const resp = await fetch(
@@ -763,24 +764,24 @@ async function romanizeLyricsIfNeeded(text) {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(4500),
         body: JSON.stringify({
           contents: [{
             role: 'user',
             parts: [{
-              text: `Transliterate (romanize) these song lyrics into English/Latin letters ONLY (do NOT translate the meaning—keep the original Punjabi/Hindi/etc. words written in English letters). Keep EVERY [mm:ss.xx] timestamp and line break exact:\n\n${text}`,
+              text: `Transliterate (romanize) these song lyrics into English/Latin letters ONLY (do NOT translate the meaning—keep the original Punjabi/Hindi/etc. words written in English letters). Keep EVERY [mm:ss.xx] timestamp and line break exact:\n\n${pre}`,
             }],
           }],
           generationConfig: { temperature: 0.1, maxOutputTokens: 2500 },
         }),
       }
     );
-    if (!resp.ok) return phoneticRomanize(text);
+    if (!resp.ok) return pre;
     const data = await resp.json();
     const out = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-    if (!out) return phoneticRomanize(text);
-    return /[\u0900-\u097F\u0A00-\u0A7F]/.test(out) ? phoneticRomanize(out) : out;
+    return out || pre;
   } catch {
-    return phoneticRomanize(text);
+    return pre;
   }
 }
 
@@ -792,7 +793,7 @@ ipcMain.handle('music:get-lyrics', async (_event, { title, artist }) => {
 
   try {
     const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
-    const list = await fetch(url, { headers: { 'User-Agent': 'RevifyApp/1.0' } }).then((r) => r.json());
+    const list = await fetch(url, { headers: { 'User-Agent': 'RevifyApp/1.0' }, signal: AbortSignal.timeout(4500) }).then((r) => r.json());
     const hit = (Array.isArray(list) ? list : []).find((x) => x.syncedLyrics) || list?.[0];
     let syncedLyrics = hit?.syncedLyrics || '';
     let plainLyrics = hit?.plainLyrics || '';
