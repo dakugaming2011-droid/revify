@@ -1,8 +1,14 @@
 [Setup]
+AppId={{8F4C2A1E-9B7D-4E3A-A12C-6D9E4F8B3C10}
 AppName=Revify
 AppVersion=1.0.0
 AppPublisher=Revify
 UninstallDisplayName=Revify
+VersionInfoVersion=1.0.0.0
+VersionInfoCompany=Revify
+VersionInfoDescription=Revify Desktop Setup
+VersionInfoProductName=Revify
+CloseApplications=force
 DefaultDirName={autopf}\Revify
 DefaultGroupName=Revify
 UninstallDisplayIcon={app}\Revify.exe

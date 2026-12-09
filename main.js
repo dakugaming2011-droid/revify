@@ -27,14 +27,16 @@ let redis = null;
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.exit(0);
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
+  return;
 }
+
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  }
+});
 
 function readConfig() {
   let fileCfg = {};
@@ -188,16 +190,30 @@ function createWindow() {
     }
   });
 
-  mainWindow.once('ready-to-show', () => {
+  let shown = false;
+  const showMainWindow = () => {
+    if (shown || !mainWindow || mainWindow.isDestroyed()) return;
+    shown = true;
     mainWindow.maximize();
     mainWindow.show();
+    mainWindow.focus();
+  };
+
+  mainWindow.once('ready-to-show', showMainWindow);
+  setTimeout(showMainWindow, 2500);
+
+  const localIndex = path.join(__dirname, 'index.html');
+  const liveIndex = getUserDataPath(path.join('live-update', 'index.html'));
+  mainWindow.webContents.on('did-fail-load', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.loadFile(localIndex);
+    }
   });
 
-  const liveIndex = getUserDataPath(path.join('live-update', 'index.html'));
   if (fs.existsSync(liveIndex)) {
     mainWindow.loadFile(liveIndex);
   } else {
-    mainWindow.loadFile(path.join(__dirname, 'index.html'));
+    mainWindow.loadFile(localIndex);
   }
 }
 
