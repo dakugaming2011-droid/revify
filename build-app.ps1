@@ -10,7 +10,10 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 # Copy Electron runtime
 Copy-Item -Path (Join-Path $root 'node_modules\electron\dist\*') -Destination $outDir -Recurse -Force
 if (Test-Path (Join-Path $outDir 'electron.exe')) {
+  $exePath = Join-Path $outDir 'Revify.exe'
   Rename-Item -Path (Join-Path $outDir 'electron.exe') -NewName 'Revify.exe' -Force
+  $icoPath = Join-Path $root 'assets\revify-logo.ico'
+  node -e "const rcedit = require('rcedit'); (async () => { await rcedit(process.argv[1], { icon: process.argv[2], 'version-string': { ProductName: 'Revify', FileDescription: 'Revify', CompanyName: 'Revify' } }); })().catch(e => { console.error(e); process.exit(1); });" "$exePath" "$icoPath"
 }
 
 # Remove default electron.asar if present and create resources/app

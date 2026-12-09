@@ -2,6 +2,7 @@
 AppName=Revify
 AppVersion=1.0.0
 AppPublisher=Revify
+UninstallDisplayName=Revify
 DefaultDirName={autopf}\Revify
 DefaultGroupName=Revify
 UninstallDisplayIcon={app}\Revify.exe

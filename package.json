@@ -7,7 +7,8 @@
     "start": "electron ."
   },
   "devDependencies": {
-    "electron": "^35.1.5"
+    "electron": "^35.1.5",
+    "rcedit": "^5.0.2"
   },
   "dependencies": {
     "ioredis": "^6.1.1"
