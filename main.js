@@ -36,6 +36,7 @@ function readConfig() {
     spotifyClientId: process.env.SPOTIFY_CLIENT_ID || fileCfg.spotifyClientId || '',
     spotifyClientSecret: process.env.SPOTIFY_CLIENT_SECRET || fileCfg.spotifyClientSecret || '',
     meloApiKey: process.env.MELO_API_KEY || fileCfg.meloApiKey || '',
+    githubToken: process.env.GITHUB_TOKEN || fileCfg.githubToken || '',
     redisUrl: process.env.REDIS_URL || fileCfg.redisUrl || '',
   };
 }
@@ -960,10 +961,17 @@ function getLocalCommit() {
   return '';
 }
 
+function githubHeaders() {
+  const { githubToken } = readConfig();
+  const h = { 'User-Agent': 'Revify-Updater' };
+  if (githubToken) h.Authorization = `Bearer ${githubToken}`;
+  return h;
+}
+
 ipcMain.handle('app:check-update', async () => {
   try {
     const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, {
-      headers: { 'User-Agent': 'Revify-Updater' },
+      headers: githubHeaders(),
     });
     if (!resp.ok) return { updateAvailable: false };
     const data = await resp.json();
@@ -981,7 +989,7 @@ ipcMain.handle('app:check-update', async () => {
 ipcMain.handle('app:apply-update', async () => {
   try {
     const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, {
-      headers: { 'User-Agent': 'Revify-Updater' },
+      headers: githubHeaders(),
     });
     if (!resp.ok) return { ok: false, error: 'GitHub unreachable' };
     const commitData = await resp.json();
@@ -1001,7 +1009,7 @@ ipcMain.handle('app:apply-update', async () => {
 
     for (const file of UPDATE_FILES) {
       const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${file}`;
-      const r = await fetch(rawUrl, { headers: { 'User-Agent': 'Revify-Updater' } });
+      const r = await fetch(rawUrl, { headers: githubHeaders() });
       if (r.ok) {
         const content = await r.text();
         fs.writeFileSync(path.join(liveDir, file), content, 'utf8');

@@ -1853,9 +1853,10 @@ button {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 24px 28px 96px;
+  gap: 30px;
+  padding: 24px 28px 104px;
   overflow-y: auto;
+  background: radial-gradient(ellipse 80% 240px at 50% 0%, rgba(168, 16, 26, 0.14) 0%, transparent 100%);
   animation: workspaceIn 0.4s var(--ease-expo) forwards;
 }
 
@@ -1865,14 +1866,8 @@ button {
   gap: 14px;
 }
 
-.feed-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
 .feed-title {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
   font-weight: 800;
   letter-spacing: -0.025em;
 }

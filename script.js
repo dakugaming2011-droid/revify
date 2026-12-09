@@ -513,7 +513,9 @@
     const picked = (favNames || [])
       .map((name) => ARTISTS.find((a) => a.name === name))
       .filter(Boolean);
-    const list = picked.length > 0 ? picked : ARTISTS.slice(0, 7);
+    const pickedSet = new Set(picked.map((a) => a.name));
+    const extras = ARTISTS.filter((a) => !pickedSet.has(a.name));
+    const list = [...picked, ...extras].slice(0, 12);
 
     const cardsHtml = list
       .map(
