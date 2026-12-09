@@ -3,6 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const Module = require('module');
 
+app.disableHardwareAcceleration();
+
 if (!process.env.REVIFY_LIVE_MAIN) {
   const liveMain = path.join(app.getPath('userData'), 'live-update', 'main.js');
   const liveIndex = path.join(app.getPath('userData'), 'live-update', 'index.html');
@@ -1230,6 +1232,7 @@ async function getRemoteMainSha() {
     const { stdout } = await execFileAsync('git', ['ls-remote', `https://github.com/${GITHUB_REPO}.git`, 'refs/heads/main'], {
       cwd: __dirname,
       timeout: 8000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
     const sha = (stdout || '').trim().split(/\s+/)[0];
     if (sha && sha.length >= 7) return sha;
