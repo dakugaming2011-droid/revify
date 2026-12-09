@@ -487,10 +487,18 @@
     activeLyricIdx = nextIdx;
     const nodes = npLyricsScroll.querySelectorAll('.lyric-line');
     nodes.forEach((n, i) => n.classList.toggle('active', i === activeLyricIdx));
-    if (activeLyricIdx >= 0 && nodes[activeLyricIdx]) {
-      nodes[activeLyricIdx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const activeNode = nodes[activeLyricIdx];
+    if (activeLyricIdx >= 0 && activeNode) {
+      const targetTop = Math.max(0, activeNode.offsetTop - npLyricsScroll.clientHeight * 0.42);
+      npLyricsScroll.scrollTo({ top: targetTop, behavior: 'smooth' });
     }
   };
+
+  setInterval(() => {
+    if (currentAudio && !currentAudio.paused && !isSeeking && syncedLines.length > 0) {
+      updateSyncedLyrics(currentAudio.currentTime + 0.28);
+    }
+  }, 60);
 
   const playSongItem = async (track, queue = null, idx = 0) => {
     if (!track) return;
@@ -2608,7 +2616,7 @@
       if (res?.updateAvailable) updateBtn.hidden = false;
     };
     pollUpdate();
-    setInterval(pollUpdate, 5 * 60 * 1000);
+    setInterval(pollUpdate, 30 * 1000);
 
     updateBtn.addEventListener('click', async () => {
       updateBtn.disabled = true;
