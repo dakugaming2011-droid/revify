@@ -3671,3 +3671,114 @@ button {
     padding: 14px 16px;
   }
 }
+
+/* Laptop & 125%/150% DPI Scaling Polish */
+@media (max-width: 1480px), (max-height: 840px) {
+  .workspace-top {
+    height: 46px;
+    padding: 6px 14px;
+  }
+
+  .top-search-cluster {
+    max-width: 420px;
+  }
+
+  .workspace-body {
+    gap: 8px;
+    padding: 0 8px 10px;
+  }
+
+  .left-column {
+    width: 224px;
+    gap: 6px;
+  }
+
+  .library-sidebar {
+    padding: 10px 10px 8px;
+  }
+
+  .side-home-btn {
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 0.88rem;
+  }
+
+  .now-playing-panel {
+    width: 256px;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .np-cover-wrap {
+    width: 176px;
+    height: 176px;
+    align-self: center;
+  }
+
+  .np-title {
+    font-size: 0.96rem;
+  }
+
+  .np-lyrics-card {
+    padding: 12px 12px 10px;
+  }
+
+  .lyric-line {
+    font-size: 0.92rem;
+    line-height: 1.38;
+  }
+
+  .main-panel {
+    padding: 14px 18px 82px;
+  }
+
+  .shelf-title {
+    font-size: 1.15rem;
+    margin-bottom: 10px;
+  }
+
+  .song-card {
+    width: 132px;
+    padding: 8px;
+  }
+
+  .pop-artist-card {
+    width: 124px;
+    padding: 8px;
+  }
+
+  .pop-artist-circle {
+    width: 104px;
+    height: 104px;
+  }
+
+  .artist-banner {
+    height: 215px;
+  }
+
+  .artist-hero-name {
+    font-size: 2.4rem;
+  }
+
+  .player-dock {
+    width: min(610px, calc(100% - 32px));
+    height: 58px;
+    bottom: 10px;
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .left-column {
+    width: 204px;
+  }
+
+  .now-playing-panel {
+    width: 232px;
+  }
+
+  .np-cover-wrap {
+    width: 152px;
+    height: 152px;
+  }
+}
