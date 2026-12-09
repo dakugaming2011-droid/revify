@@ -32,3 +32,7 @@ Name: "{autodesktop}\Revify"; Filename: "{app}\Revify.exe"; IconFilename: "{app}
 
 [Run]
 Filename: "{app}\Revify.exe"; Description: "{cm:LaunchProgram,Revify}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{userappdata}\revify"
