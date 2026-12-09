@@ -1395,7 +1395,8 @@ function getLocalCommit() {
   candidates.push(path.join(__dirname, 'version.json'));
   for (const p of candidates) {
     try {
-      const v = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const raw = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
+      const v = JSON.parse(raw);
       if (v.commit) return v.commit;
     } catch {}
   }
