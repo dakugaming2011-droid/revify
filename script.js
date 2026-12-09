@@ -489,7 +489,12 @@
     nodes.forEach((n, i) => n.classList.toggle('active', i === activeLyricIdx));
     const activeNode = nodes[activeLyricIdx];
     if (activeLyricIdx >= 0 && activeNode) {
-      const targetTop = Math.max(0, activeNode.offsetTop - npLyricsScroll.clientHeight * 0.42);
+      const boxRect = npLyricsScroll.getBoundingClientRect();
+      const lineRect = activeNode.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        npLyricsScroll.scrollTop + (lineRect.top - boxRect.top) - (npLyricsScroll.clientHeight - activeNode.offsetHeight) * 0.45
+      );
       npLyricsScroll.scrollTo({ top: targetTop, behavior: 'smooth' });
     }
   };
