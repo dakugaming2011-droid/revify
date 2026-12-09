@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const Module = require('module');
@@ -176,6 +176,16 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  Menu.setApplicationMenu(null);
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const key = (input.key || '').toLowerCase();
+    const isReloadKey = key === 'f5' || ((input.control || input.meta) && key === 'r');
+    if (isReloadKey) {
+      event.preventDefault();
+    }
   });
 
   mainWindow.once('ready-to-show', () => {
