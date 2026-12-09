@@ -1157,7 +1157,7 @@ ipcMain.handle('music:artist-tracks', async (_event, artistName) => {
     itunesUrl.searchParams.set('term', name);
     itunesUrl.searchParams.set('entity', 'song');
     itunesUrl.searchParams.set('limit', '20');
-    const resp = await fetch(itunesUrl.toString());
+    const resp = await fetch(itunesUrl.toString(), { signal: AbortSignal.timeout(4000) });
     const data = await resp.json();
     const tracks = (data.results || [])
       .filter((r) => r.trackName && r.artistName)
@@ -1171,12 +1171,12 @@ ipcMain.handle('music:artist-tracks', async (_event, artistName) => {
       }));
     return { ok: true, tracks };
   } catch (e) {
-    // Offline fallback: search locally cached tracks
+    // Offline fallback: search locally cached tracks for this artist
     const idx = readOfflineIndex();
-    const ql = q.toLowerCase();
+    const ql = name.toLowerCase();
     const offlineMatches = Object.values(idx)
       .filter((item) => item.audioPath && fs.existsSync(item.audioPath) && (`${item.title} ${item.artist}`.toLowerCase().includes(ql)))
-      .slice(0, 10)
+      .slice(0, 20)
       .map((item) => ({
         id: item.id || `offline_${item.key}`,
         title: item.title,

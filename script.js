@@ -844,7 +844,11 @@
     artistFollowBtn.textContent = isFollowed ? 'Following' : 'Follow';
     artistTrackList.innerHTML = `<div class="lib-empty-sub" style="padding:12px 0">Loading popular songs...</div>`;
 
-    currentArtistTracks = await fetchTracksForArtist(artistName);
+    try {
+      currentArtistTracks = await fetchTracksForArtist(artistName);
+    } catch {
+      currentArtistTracks = [];
+    }
     renderArtistTracks(currentArtistTracks);
   };
 
