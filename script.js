@@ -1833,9 +1833,14 @@
     searchDropdown.hidden = false;
 
     let songs = [];
+    let artists = [];
     if (isElectron && window.revifyBridge.searchSongs) {
-      const res = await window.revifyBridge.searchSongs(q);
-      songs = res?.tracks || [];
+      const [sRes, aRes] = await Promise.all([
+        window.revifyBridge.searchSongs(q),
+        window.revifyBridge.searchArtists ? window.revifyBridge.searchArtists(q) : Promise.resolve({ artists: [] }),
+      ]);
+      songs = sRes?.tracks || [];
+      artists = (aRes?.artists || []).slice(0, 3);
     } else {
       try {
         const url = new URL('https://itunes.apple.com/search');
@@ -1858,10 +1863,28 @@
     lastSearchSongs = songs;
     if (songs.length > 0 && navigator.onLine) enqueueOfflineCache(songs.slice(0, 3));
 
-    if (songs.length === 0) {
-      searchDropdown.innerHTML = `<div class="search-empty">No songs found for "${q}"</div>`;
+    if (songs.length === 0 && artists.length === 0) {
+      searchDropdown.innerHTML = `<div class="search-empty">No results found for "${q}"</div>`;
     } else {
-      searchDropdown.innerHTML = songs
+      const artistHtml = artists
+        .map(
+          (a) => `
+          <button type="button" class="search-hit" data-search-artist="${a.name.replace(/"/g, '&quot;')}">
+            <span class="search-hit-left">
+              <span class="search-hit-avatar" style="background:#1a1a1f; border-radius:50%">
+                ${a.img ? `<img src="${a.img}" alt="${a.name}" />` : initials(a.name)}
+              </span>
+              <span>
+                <div class="search-hit-name">${a.name}</div>
+                <div class="search-hit-sub">Artist</div>
+              </span>
+            </span>
+            <span class="search-hit-tag">Artist</span>
+          </button>`
+        )
+        .join('');
+
+      const songsHtml = songs
         .map(
           (t, i) => `
           <button type="button" class="search-hit" data-search-play="${i}">
@@ -1878,6 +1901,7 @@
           </button>`
         )
         .join('');
+      searchDropdown.innerHTML = artistHtml + songsHtml;
     }
     searchDropdown.hidden = false;
   };
@@ -1897,6 +1921,12 @@
   });
 
   searchDropdown.addEventListener('click', (e) => {
+    const aBtn = e.target.closest('[data-search-artist]');
+    if (aBtn) {
+      searchDropdown.hidden = true;
+      openArtistView(aBtn.dataset.searchArtist);
+      return;
+    }
     const btn = e.target.closest('[data-search-play]');
     if (!btn) return;
     const idx = Number(btn.dataset.searchPlay);

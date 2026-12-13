@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('revifyBridge', {
   getArtistTracks: (artistName) => ipcRenderer.invoke('music:artist-tracks', artistName),
   getArtistAlbums: (artistName) => ipcRenderer.invoke('music:artist-albums', artistName),
   searchSongs: (query) => ipcRenderer.invoke('music:search-songs', query),
+  searchArtists: (query) => ipcRenderer.invoke('music:search-artists', query),
   resolveStream: (title, artist, cover, durationMs) => ipcRenderer.invoke('music:resolve-stream', { title, artist, cover, durationMs }),
   getLyrics: (title, artist) => ipcRenderer.invoke('music:get-lyrics', { title, artist }),
   cacheTrack: (track) => ipcRenderer.invoke('music:cache-track', track),

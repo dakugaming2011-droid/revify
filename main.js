@@ -1046,6 +1046,32 @@ ipcMain.handle('music:delete-offline-track', async (_event, { title, artist }) =
   return { ok: true };
 });
 
+ipcMain.handle('music:search-artists', async (_event, query) => {
+  const q = (query || '').trim();
+  if (!q) return { ok: true, artists: [] };
+  try {
+    const d = await fetch(`https://jiosaavn-api-privatecvc2.vercel.app/search/artists?query=${encodeURIComponent(q)}`, {
+      signal: AbortSignal.timeout(4000),
+    }).then((r) => r.json());
+    const artists = (d?.data?.results || []).slice(0, 12).map((a) => ({
+      name: decodeHtml(a.name),
+      img: a.image?.slice(-1)?.[0]?.link || '',
+    }));
+    if (artists.length > 0) return { ok: true, artists };
+  } catch {}
+  try {
+    const d = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=musicArtist&limit=10`, {
+      signal: AbortSignal.timeout(4000),
+    }).then((r) => r.json());
+    return {
+      ok: true,
+      artists: (d?.results || []).map((a) => ({ name: a.artistName, img: '' })),
+    };
+  } catch {
+    return { ok: false, artists: [] };
+  }
+});
+
 ipcMain.handle('music:search-songs', async (_event, query) => {
   const q = (query || '').trim();
   if (!q) return { ok: true, tracks: [] };
