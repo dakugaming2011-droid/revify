@@ -484,11 +484,11 @@ button {
 @keyframes workspaceIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -665,8 +665,10 @@ button {
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
   max-height: 320px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout style;
   z-index: 45;
-  animation: modalIn 0.2s var(--ease-expo) forwards;
+  animation: modalIn 0.11s ease-out forwards;
 }
 
 .search-hit {
@@ -1323,7 +1325,9 @@ button {
   padding: 26px 32px;
   gap: 20px;
   overflow-y: auto;
-  animation: workspaceIn 0.35s var(--ease-expo) forwards;
+  overscroll-behavior: contain;
+  contain: layout style;
+  animation: workspaceIn 0.13s ease-out forwards;
 }
 
 .sec-title {
@@ -1676,7 +1680,9 @@ button {
   padding: 28px 32px 104px;
   gap: 28px;
   overflow-y: auto;
-  animation: workspaceIn 0.38s var(--ease-expo) forwards;
+  overscroll-behavior: contain;
+  contain: layout style;
+  animation: workspaceIn 0.13s ease-out forwards;
 }
 
 .pl-hero {
@@ -1866,7 +1872,7 @@ button {
   overflow-y: auto;
   overscroll-behavior: contain;
   contain: layout style;
-  animation: workspaceIn 0.4s var(--ease-expo) forwards;
+  animation: workspaceIn 0.13s ease-out forwards;
 }
 
 .feed-section {
@@ -1938,7 +1944,7 @@ button {
   cursor: pointer;
   contain: layout style;
   backface-visibility: hidden;
-  transition: background 0.16s ease, transform 0.2s var(--ease-expo);
+  transition: background 0.12s ease, transform 0.14s ease-out;
 }
 
 .row-arrows {
@@ -1955,7 +1961,7 @@ button {
   color: var(--text-primary);
   display: grid;
   place-items: center;
-  transition: background 0.16s ease, transform 0.2s var(--ease-expo);
+  transition: background 0.12s ease, transform 0.14s ease-out;
 }
 
 .row-arrow-btn:hover {
@@ -2002,7 +2008,7 @@ button {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.35s var(--ease-expo);
+  transition: transform 0.14s ease-out;
 }
 
 .song-card:hover .song-cover-wrap img {
@@ -2022,8 +2028,8 @@ button {
   place-items: center;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.2s var(--ease-expo), transform 0.22s var(--ease-expo), background 0.15s ease;
+  transform: translate3d(0, 6px, 0);
+  transition: opacity 0.12s ease-out, transform 0.14s ease-out, background 0.1s ease;
 }
 
 .card-play-fab svg {
@@ -2097,7 +2103,7 @@ button {
   overflow-y: auto;
   overscroll-behavior: contain;
   contain: layout style;
-  animation: workspaceIn 0.35s var(--ease-expo) forwards;
+  animation: workspaceIn 0.13s ease-out forwards;
 }
 
 .artist-hero {
@@ -2335,7 +2341,8 @@ button {
   padding: 20px 28px 94px;
   gap: 16px;
   background: radial-gradient(circle at 50% 0%, rgba(212, 20, 32, 0.08) 0%, transparent 55%);
-  animation: workspaceIn 0.35s var(--ease-expo) forwards;
+  contain: layout style;
+  animation: workspaceIn 0.13s ease-out forwards;
 }
 
 .melo-hero {
@@ -2614,8 +2621,8 @@ button {
   z-index: 35;
   contain: layout style;
   will-change: transform;
-  transition: background 0.18s ease, transform 0.2s var(--ease-expo);
-  animation: playerSlideUp 0.38s var(--ease-expo) forwards;
+  transition: background 0.12s ease, transform 0.14s ease-out;
+  animation: playerSlideUp 0.18s ease-out forwards;
 }
 
 .player-dock:hover {
@@ -2933,7 +2940,6 @@ button {
   flex-direction: column;
   gap: 13px;
   padding: 16px 4px 28px;
-  scroll-behavior: smooth;
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 84%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 84%, transparent 100%);
@@ -2952,7 +2958,7 @@ button {
   cursor: pointer;
   transform-origin: left center;
   transform: translate3d(0, 0, 0);
-  transition: color 0.2s ease, transform 0.24s var(--ease-expo), opacity 0.2s ease;
+  transition: color 0.14s ease, transform 0.16s ease-out, opacity 0.14s ease;
 }
 
 .lyric-line.past {
@@ -3844,7 +3850,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  animation: umPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: umPopIn 0.16s ease-out forwards;
 }
 
 .um-hero {

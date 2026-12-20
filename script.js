@@ -546,10 +546,15 @@
     syncPlayerUI(true);
     loadLyricsForTrack(track);
 
-    // Resolve full-length audio stream (checks local offline-cache first, then online 320kbps MP4/AAC)
+    // Play immediately when streamUrl is already known (local offline or fresh online URL), cache in background
     let audioSrc = track.streamUrl || null;
     const isLocalAudio = audioSrc && (audioSrc.startsWith('file://') || audioSrc.startsWith('http://revify-media.localhost'));
-    if (isElectron && window.revifyBridge.resolveStream && !isLocalAudio) {
+    const hasInstantOnlineUrl = Boolean(audioSrc && audioSrc.startsWith('http') && !isLocalAudio && navigator.onLine);
+    if (hasInstantOnlineUrl) {
+      if (isElectron && window.revifyBridge.cacheTrack) {
+        window.revifyBridge.cacheTrack(track).catch(() => {});
+      }
+    } else if (isElectron && window.revifyBridge.resolveStream && !isLocalAudio) {
       const resolved = await window.revifyBridge.resolveStream(track.title, track.artist, track.cover, track.durationMs);
       if (resolved?.ok && resolved.url) {
         audioSrc = resolved.url;
@@ -562,11 +567,7 @@
           track.durationMs = resolved.durationMs;
           if (playingTrackId === track.id) playerTotTime.textContent = formatMs(resolved.durationMs);
         }
-      } else if (audioSrc && audioSrc.startsWith('http') && !audioSrc.startsWith('http://revify-media.localhost') && navigator.onLine && window.revifyBridge.cacheTrack) {
-        window.revifyBridge.cacheTrack(track).catch(() => {});
       }
-    } else if (audioSrc && audioSrc.startsWith('http') && isElectron && window.revifyBridge.cacheTrack) {
-      window.revifyBridge.cacheTrack(track).catch(() => {});
     }
     if (!audioSrc) audioSrc = track.previewUrl || null;
 
@@ -860,6 +861,7 @@
     }
   };
 
+  const artistViewCache = new Map();
   const openArtistView = async (artistName) => {
     const s = getSession();
     if (!s) return;
@@ -880,10 +882,21 @@
     artistHeroBg.style.backgroundImage = info?.img ? `url(${info.img})` : (info?.grad || AVATAR_GRADIENTS[0]);
     const isFollowed = (s.favoriteArtists || []).includes(artistName);
     artistFollowBtn.textContent = isFollowed ? 'Following' : 'Follow';
+
+    const cached = artistViewCache.get(artistName);
+    if (cached && Date.now() - cached.at < 5 * 60 * 1000 && cached.tracks.length > 0) {
+      currentArtistTracks = cached.tracks;
+      renderArtistTracks(currentArtistTracks);
+      return;
+    }
+
     artistTrackList.innerHTML = `<div class="lib-empty-sub" style="padding:12px 0">Loading popular songs...</div>`;
 
     try {
       currentArtistTracks = await fetchTracksForArtist(artistName);
+      if (currentArtistTracks.length > 0) {
+        artistViewCache.set(artistName, { tracks: currentArtistTracks, at: Date.now() });
+      }
     } catch {
       currentArtistTracks = [];
     }
@@ -1822,7 +1835,54 @@
   });
 
   let searchDebounce = null;
+  let searchSeq = 0;
   let lastSearchSongs = [];
+  const clientSearchCache = new Map();
+
+  const paintSearchDropdown = (q, songs, artists) => {
+    lastSearchSongs = songs;
+    if (songs.length === 0 && artists.length === 0) {
+      searchDropdown.innerHTML = `<div class="search-empty">No results found for "${q}"</div>`;
+    } else {
+      const artistHtml = artists
+        .map(
+          (a) => `
+          <button type="button" class="search-hit" data-search-artist="${a.name.replace(/"/g, '&quot;')}">
+            <span class="search-hit-left">
+              <span class="search-hit-avatar" style="background:#1a1a1f; border-radius:50%">
+                ${a.img ? `<img src="${a.img}" alt="${a.name}" decoding="async" />` : initials(a.name)}
+              </span>
+              <span>
+                <div class="search-hit-name">${a.name}</div>
+                <div class="search-hit-sub">Artist</div>
+              </span>
+            </span>
+            <span class="search-hit-tag">Artist</span>
+          </button>`
+        )
+        .join('');
+
+      const songsHtml = songs
+        .map(
+          (t, i) => `
+          <button type="button" class="search-hit" data-search-play="${i}">
+            <span class="search-hit-left">
+              <span class="search-hit-avatar" style="background:#1a1a1f; border-radius:6px">
+                ${t.cover ? `<img src="${t.cover}" alt="${t.title}" decoding="async" />` : initials(t.title)}
+              </span>
+              <span>
+                <div class="search-hit-name">${t.title}</div>
+                <div class="search-hit-sub">${t.artist}</div>
+              </span>
+            </span>
+            <span class="search-hit-tag">${formatMs(t.durationMs)}</span>
+          </button>`
+        )
+        .join('');
+      searchDropdown.innerHTML = artistHtml + songsHtml;
+    }
+    searchDropdown.hidden = false;
+  };
 
   const renderSearchDropdown = async (query) => {
     const q = query.trim();
@@ -1830,7 +1890,14 @@
       searchDropdown.hidden = true;
       return;
     }
+    const cacheKey = q.toLowerCase();
+    const cached = clientSearchCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 2 * 60 * 1000) {
+      paintSearchDropdown(q, cached.songs, cached.artists);
+      return;
+    }
 
+    const mySeq = ++searchSeq;
     searchDropdown.innerHTML = `<div class="search-empty">Searching songs...</div>`;
     searchDropdown.hidden = false;
 
@@ -1861,51 +1928,10 @@
       } catch {}
     }
 
-    if (globalSearchInput.value.trim() !== q) return;
-    lastSearchSongs = songs;
+    if (mySeq !== searchSeq || globalSearchInput.value.trim() !== q) return;
+    clientSearchCache.set(cacheKey, { songs, artists, at: Date.now() });
     if (songs.length > 0 && navigator.onLine) enqueueOfflineCache(songs.slice(0, 3));
-
-    if (songs.length === 0 && artists.length === 0) {
-      searchDropdown.innerHTML = `<div class="search-empty">No results found for "${q}"</div>`;
-    } else {
-      const artistHtml = artists
-        .map(
-          (a) => `
-          <button type="button" class="search-hit" data-search-artist="${a.name.replace(/"/g, '&quot;')}">
-            <span class="search-hit-left">
-              <span class="search-hit-avatar" style="background:#1a1a1f; border-radius:50%">
-                ${a.img ? `<img src="${a.img}" alt="${a.name}" />` : initials(a.name)}
-              </span>
-              <span>
-                <div class="search-hit-name">${a.name}</div>
-                <div class="search-hit-sub">Artist</div>
-              </span>
-            </span>
-            <span class="search-hit-tag">Artist</span>
-          </button>`
-        )
-        .join('');
-
-      const songsHtml = songs
-        .map(
-          (t, i) => `
-          <button type="button" class="search-hit" data-search-play="${i}">
-            <span class="search-hit-left">
-              <span class="search-hit-avatar" style="background:#1a1a1f; border-radius:6px">
-                ${t.cover ? `<img src="${t.cover}" alt="${t.title}" />` : initials(t.title)}
-              </span>
-              <span>
-                <div class="search-hit-name">${t.title}</div>
-                <div class="search-hit-sub">${t.artist}</div>
-              </span>
-            </span>
-            <span class="search-hit-tag">${formatMs(t.durationMs)}</span>
-          </button>`
-        )
-        .join('');
-      searchDropdown.innerHTML = artistHtml + songsHtml;
-    }
-    searchDropdown.hidden = false;
+    paintSearchDropdown(q, songs, artists);
   };
 
   globalSearchInput.addEventListener('input', (e) => {
@@ -1915,7 +1941,7 @@
       searchDropdown.hidden = true;
       return;
     }
-    searchDebounce = setTimeout(() => renderSearchDropdown(val), 240);
+    searchDebounce = setTimeout(() => renderSearchDropdown(val), 100);
   });
 
   globalSearchInput.addEventListener('focus', () => {
@@ -2378,7 +2404,7 @@
         } else {
           const delta = targetOffset - offset;
           if (Math.abs(delta) > 0.04) {
-            offset += delta * (1 - Math.exp(-10 * dt));
+            offset += delta * (1 - Math.exp(-22 * dt));
           } else {
             offset = targetOffset;
           }
