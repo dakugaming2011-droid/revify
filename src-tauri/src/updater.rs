@@ -510,7 +510,7 @@ pub async fn app_check_update(state: State<'_, AppState>) -> Result<Value, Strin
     let remote_sha = get_remote_main_sha(&state).await;
     let local_sha = get_local_commit();
     if remote_sha.is_empty() {
-        return Ok(json!({ "updateAvailable": false, "localSha": local_sha, "error": "GitHub unreachable" }));
+        return Ok(json!({ "updateAvailable": false, "localSha": local_sha, "error": "Unable to reach update server" }));
     }
     if local_sha.is_empty() || remote_sha != local_sha {
         let (commit_message, (total_bytes, asset_names)) = tokio::join!(
@@ -543,10 +543,10 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
     }
 
     let res = (|| async {
-        emit_progress(&app, "preparing", "", 0, 0, 0, 0, 0, "Checking latest release on GitHub...");
+        emit_progress(&app, "preparing", "", 0, 0, 0, 0, 0, "Checking for updates...");
         let remote_sha = get_remote_main_sha(&state).await;
         if remote_sha.is_empty() {
-            let err = "GitHub unreachable".to_string();
+            let err = "Unable to reach update server".to_string();
             emit_progress(&app, "error", "", 0, 0, 0, 0, 0, &err);
             return json!({ "ok": false, "error": err });
         }
