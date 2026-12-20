@@ -1,7 +1,9 @@
 [package]
 name = "revify"
 version = "1.0.0"
-description = "Revify fast Rust desktop music app"
+description = "Revify Desktop Music Player"
+authors = ["Revify"]
+repository = "https://github.com/dakugaming2011-droid/revify"
 edition = "2021"
 
 [build-dependencies]
@@ -25,8 +27,8 @@ open = "5"
 hex = "0.4"
 
 [profile.release]
-opt-level = "s"
+opt-level = 2
 lto = "thin"
 codegen-units = 1
-panic = "abort"
-strip = true
+panic = "unwind"
+strip = false

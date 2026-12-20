@@ -215,6 +215,7 @@ async fn get_commit_summary(state: &AppState, sha: &str) -> String {
     String::new()
 }
 
+#[cfg(test)]
 async fn sync_assets_from_github(state: &AppState, remote_sha: &str, dest_assets: &PathBuf) {
     let list_url = format!(
         "https://api.github.com/repos/{}/contents/assets?ref={}",

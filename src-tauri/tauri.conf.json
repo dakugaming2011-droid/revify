@@ -30,6 +30,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "Revify",
+    "copyright": "Copyright © 2026 Revify",
+    "homepage": "https://github.com/dakugaming2011-droid/revify",
+    "shortDescription": "Revify Desktop Music Player",
     "icon": [
       "icons/icon.ico",
       "icons/icon.png"
