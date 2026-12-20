@@ -95,7 +95,7 @@
       display: grid;
       place-items: center;
       cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease;
+      transition: background 0.06s ease, color 0.06s ease;
     }
     .rv-wc-btn svg {
       width: 11px;

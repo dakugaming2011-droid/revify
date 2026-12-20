@@ -511,7 +511,7 @@ button {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  transition: transform 0.32s var(--ease-expo), box-shadow 0.32s var(--ease-expo);
+  transition: transform 0.09s ease-out;
 }
 
 .top-brand:hover .top-logo {
@@ -527,7 +527,7 @@ button {
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.03em;
-  transition: transform 0.3s var(--ease-expo), opacity 0.2s ease;
+  transition: transform 0.09s ease-out, opacity 0.08s ease;
 }
 
 .top-brand:hover .top-name {
@@ -553,7 +553,7 @@ button {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  transition: transform 0.25s var(--ease-expo), background 0.18s ease;
+  transition: transform 0.08s ease-out, background 0.08s ease;
 }
 
 .home-circle-btn:hover {
@@ -581,7 +581,7 @@ button {
   border: 1px solid transparent;
   border-radius: 999px;
   padding: 0 14px;
-  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.25s var(--ease-expo);
+  transition: background 0.09s ease, border-color 0.09s ease;
 }
 
 .global-search-wrap:hover {
@@ -601,7 +601,7 @@ button {
   fill: var(--text-secondary);
   margin-right: 10px;
   flex-shrink: 0;
-  transition: fill 0.18s ease, transform 0.25s var(--ease-expo);
+  transition: fill 0.08s ease, transform 0.08s ease-out;
 }
 
 .global-search-wrap:focus-within .search-icon {
@@ -638,7 +638,7 @@ button {
   place-items: center;
   color: var(--text-secondary);
   flex-shrink: 0;
-  transition: color 0.18s ease, transform 0.22s var(--ease-expo);
+  transition: color 0.08s ease, transform 0.08s ease-out;
 }
 
 .browse-btn:hover {
@@ -680,7 +680,7 @@ button {
   padding: 8px 10px;
   border-radius: 8px;
   text-align: left;
-  transition: background 0.14s ease;
+  transition: background 0.07s ease;
 }
 
 .search-hit:hover {
@@ -775,7 +775,7 @@ button {
   white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(243, 190, 141, 0.25);
-  transition: transform 0.2s var(--ease-expo), filter 0.15s ease;
+  transition: transform 0.08s ease-out;
   animation: modalIn 0.3s var(--ease-expo) forwards;
 }
 
@@ -802,7 +802,7 @@ button {
   border: 1px solid var(--border-subtle);
   display: grid;
   place-items: center;
-  transition: transform 0.25s var(--ease-expo), border-color 0.2s ease, box-shadow 0.25s ease;
+  transition: transform 0.08s ease-out, border-color 0.08s ease;
 }
 
 .avatar-btn:hover {
@@ -897,7 +897,7 @@ button {
   height: 13px;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 0.2s var(--ease-expo);
+  transition: transform 0.08s ease-out;
 }
 
 .menu-item-toggle[aria-checked="true"] .menu-switch {
@@ -961,7 +961,7 @@ button {
   font-weight: 700;
   color: var(--text-secondary);
   margin-bottom: 14px;
-  transition: background 0.22s ease, color 0.18s ease, transform 0.2s var(--ease-expo);
+  transition: background 0.07s ease, color 0.07s ease, transform 0.08s ease-out;
 }
 
 .side-home-btn svg {
@@ -1021,7 +1021,7 @@ button {
   font-weight: 600;
   color: var(--text-secondary);
   text-align: left;
-  transition: background 0.16s ease, color 0.16s ease, transform 0.22s var(--ease-expo);
+  transition: background 0.07s ease, color 0.07s ease, transform 0.08s ease-out;
 }
 
 .side-nav-item svg {
@@ -1094,7 +1094,7 @@ button {
   background: linear-gradient(90deg, #17171c 0%, rgba(185, 16, 28, 0.24) 65%, rgba(212, 20, 32, 0.34) 100%);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
-  transition: border-color 0.22s ease, transform 0.25s var(--ease-expo), box-shadow 0.25s ease;
+  transition: border-color 0.08s ease, transform 0.08s ease-out;
 }
 
 .side-profile-dock:hover {
@@ -1117,7 +1117,7 @@ button {
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  transition: transform 0.28s var(--ease-expo);
+  transition: transform 0.08s ease-out;
 }
 
 .dock-user-btn:hover .side-avatar-wrap {
@@ -1187,7 +1187,7 @@ button {
   fill: var(--text-secondary);
   flex-shrink: 0;
   transform: rotate(180deg);
-  transition: transform 0.22s var(--ease-expo), fill 0.16s ease;
+  transition: transform 0.08s ease-out, fill 0.08s ease;
 }
 
 .dock-user-btn[aria-expanded="true"] .side-switch-arrow {
@@ -1204,7 +1204,7 @@ button {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.22s var(--ease-expo);
+  transition: background 0.07s ease, color 0.07s ease, transform 0.08s ease-out;
 }
 
 .dock-logout-btn:hover {
@@ -1357,7 +1357,7 @@ button {
   background: #17171b;
   border: 1px solid var(--border-subtle);
   text-align: left;
-  transition: background 0.18s ease, transform 0.22s var(--ease-expo);
+  transition: background 0.07s ease, transform 0.08s ease-out;
 }
 
 .sec-card:hover {
@@ -1414,7 +1414,7 @@ button {
   display: grid;
   place-items: center;
   color: var(--text-secondary);
-  transition: background 0.16s ease, color 0.16s ease, transform 0.2s var(--ease-expo);
+  transition: background 0.07s ease, color 0.07s ease, transform 0.08s ease-out;
 }
 
 .lib-icon-btn:hover {
@@ -1718,7 +1718,7 @@ button {
   height: 92px;
   font-size: 1.4rem;
   border: 1px solid var(--border-subtle);
-  transition: transform 0.3s var(--ease-expo), box-shadow 0.3s ease;
+  transition: transform 0.09s ease-out;
 }
 
 .pl-modal-cover:hover {
@@ -1770,7 +1770,7 @@ button {
   display: grid;
   place-items: center;
   box-shadow: 0 10px 24px rgba(212, 20, 32, 0.38);
-  transition: transform 0.22s var(--ease-expo), background 0.16s ease;
+  transition: transform 0.08s ease-out, background 0.07s ease;
 }
 
 .pl-play-btn:hover {
@@ -1944,7 +1944,7 @@ button {
   cursor: pointer;
   contain: layout style;
   backface-visibility: hidden;
-  transition: background 0.12s ease, transform 0.14s ease-out;
+  transition: background 0.07s ease, transform 0.07s ease-out;
 }
 
 .row-arrows {
@@ -1961,7 +1961,7 @@ button {
   color: var(--text-primary);
   display: grid;
   place-items: center;
-  transition: background 0.12s ease, transform 0.14s ease-out;
+  transition: background 0.07s ease, transform 0.07s ease-out;
 }
 
 .row-arrow-btn:hover {
@@ -2008,7 +2008,7 @@ button {
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.14s ease-out;
+  transition: transform 0.08s ease-out;
 }
 
 .song-card:hover .song-cover-wrap img {
@@ -2029,7 +2029,7 @@ button {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
   opacity: 0;
   transform: translate3d(0, 6px, 0);
-  transition: opacity 0.12s ease-out, transform 0.14s ease-out, background 0.1s ease;
+  transition: opacity 0.07s ease-out, transform 0.08s ease-out, background 0.07s ease;
 }
 
 .card-play-fab svg {
@@ -2088,7 +2088,7 @@ button {
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
-  transition: transform 0.35s var(--ease-expo);
+  transition: transform 0.09s ease-out;
 }
 
 .pop-artist-card:hover .pop-artist-circle img {
@@ -2169,7 +2169,7 @@ button {
   display: grid;
   place-items: center;
   box-shadow: 0 10px 26px rgba(212, 20, 32, 0.4);
-  transition: transform 0.2s var(--ease-expo), background 0.15s ease;
+  transition: transform 0.08s ease-out, background 0.07s ease;
 }
 
 .artist-play-btn:hover {
@@ -2208,7 +2208,7 @@ button {
   padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.14s ease;
+  transition: background 0.07s ease;
 }
 
 .track-row:hover {
@@ -2325,7 +2325,7 @@ button {
   height: 22px;
   object-fit: contain;
   flex-shrink: 0;
-  transition: transform 0.25s var(--ease-expo);
+  transition: transform 0.08s ease-out;
 }
 
 .melo-nav-btn:hover .melo-nav-icon {
@@ -2621,7 +2621,7 @@ button {
   z-index: 35;
   contain: layout style;
   will-change: transform;
-  transition: background 0.12s ease, transform 0.14s ease-out;
+  transition: background 0.07s ease, transform 0.07s ease-out;
   animation: playerSlideUp 0.18s ease-out forwards;
 }
 
@@ -2656,7 +2656,7 @@ button {
   background: #1a1a1f;
   flex-shrink: 0;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-  transition: transform 0.3s var(--ease-expo);
+  transition: transform 0.09s ease-out;
 }
 
 .player-dock.playing .player-cover {
@@ -2704,7 +2704,7 @@ button {
   display: grid;
   place-items: center;
   color: var(--text-secondary);
-  transition: color 0.15s ease, transform 0.2s var(--ease-expo);
+  transition: color 0.07s ease, transform 0.08s ease-out;
 }
 
 .player-icon-btn:hover {
@@ -2730,7 +2730,7 @@ button {
   color: #000000;
   display: grid;
   place-items: center;
-  transition: transform 0.2s var(--ease-expo);
+  transition: transform 0.08s ease-out;
 }
 
 .player-main-btn:hover {
@@ -2999,7 +2999,7 @@ button {
   background-size: cover;
   background-position: center;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
-  transition: transform 0.32s var(--ease-expo), box-shadow 0.32s ease;
+  transition: transform 0.09s ease-out;
 }
 
 .welcome-chip:hover {
@@ -3281,7 +3281,7 @@ button {
   border-radius: 50%;
   padding: 3px;
   border: 2.5px solid transparent;
-  transition: transform 0.25s var(--ease-expo), border-color 0.22s ease, box-shadow 0.25s ease;
+  transition: transform 0.08s ease-out, border-color 0.08s ease;
 }
 
 .artist-card:hover .artist-circle-wrap {
@@ -3346,7 +3346,7 @@ button {
   place-items: center;
   opacity: 0;
   transform: scale(0.3);
-  transition: opacity 0.2s ease, transform 0.3s var(--ease-expo);
+  transition: opacity 0.08s ease, transform 0.09s ease-out;
 }
 
 .artist-card.selected .artist-badge {
