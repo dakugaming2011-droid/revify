@@ -36,4 +36,3 @@ Filename: "{app}\Revify.exe"; Description: "{cm:LaunchProgram,Revify}"; Flags: n
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
-Type: filesandordirs; Name: "{userappdata}\revify"
