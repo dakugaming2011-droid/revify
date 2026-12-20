@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 pub const BUNDLED_VERSION_JSON: &str = include_str!("../../version.json");
+pub const DEFAULT_API_BASE_URL: &str = "https://quiet-queen-ea6a.dakugaming2011.workers.dev";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
+    #[serde(default)]
+    pub api_base_url: String,
     #[serde(default)]
     pub google_client_id: String,
     #[serde(default)]
@@ -107,6 +110,7 @@ pub fn read_config() -> AppConfig {
     };
 
     AppConfig {
+        api_base_url: env_or("REVIFY_API_BASE_URL", file_cfg.api_base_url),
         google_client_id: env_or("GOOGLE_CLIENT_ID", file_cfg.google_client_id),
         google_client_secret: env_or("GOOGLE_CLIENT_SECRET", file_cfg.google_client_secret),
         apple_client_id: env_or("APPLE_CLIENT_ID", file_cfg.apple_client_id),
@@ -116,6 +120,16 @@ pub fn read_config() -> AppConfig {
         melo_api_key: env_or("MELO_API_KEY", file_cfg.melo_api_key),
         github_token: env_or("GITHUB_TOKEN", file_cfg.github_token),
         redis_url: env_or("REDIS_URL", file_cfg.redis_url),
+    }
+}
+
+pub fn api_base_url() -> String {
+    let raw = read_config().api_base_url;
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        DEFAULT_API_BASE_URL.to_string()
+    } else {
+        trimmed.to_string()
     }
 }
 
@@ -130,6 +144,7 @@ pub fn write_config(updates: &Value) -> AppConfig {
             .to_string()
     };
     let merged = AppConfig {
+        api_base_url: pick("apiBaseUrl", &current.api_base_url),
         google_client_id: pick("googleClientId", &current.google_client_id),
         google_client_secret: pick("googleClientSecret", &current.google_client_secret),
         apple_client_id: pick("appleClientId", &current.apple_client_id),

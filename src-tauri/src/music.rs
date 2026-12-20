@@ -396,15 +396,6 @@ async fn romanize_lyrics_if_needed(state: &AppState, text: &str) -> String {
     if !needs_gemini_romanize(&pre) {
         return pre;
     }
-    let key = read_config().melo_api_key;
-    if key.is_empty() {
-        return pre;
-    }
-    let mut url = match Url::parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent") {
-        Ok(u) => u,
-        Err(_) => return pre,
-    };
-    url.query_pairs_mut().append_pair("key", &key);
     let body = json!({
         "contents": [{
             "role": "user",
@@ -414,25 +405,10 @@ async fn romanize_lyrics_if_needed(state: &AppState, text: &str) -> String {
         }],
         "generationConfig": { "temperature": 0.1, "maxOutputTokens": 2500 }
     });
-    if let Ok(resp) = state
-        .http
-        .post(url.as_str())
-        .json(&body)
-        .timeout(Duration::from_millis(4500))
-        .send()
-        .await
-    {
-        if resp.status().is_success() {
-            if let Ok(data) = resp.json::<Value>().await {
-                if let Some(out) = data
-                    .pointer("/candidates/0/content/parts/0/text")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.trim())
-                    .filter(|s| !s.is_empty())
-                {
-                    return out.to_string();
-                }
-            }
+    if let Ok(out) = crate::melo::melo_generate_text(state, &body, 5).await {
+        let trimmed = out.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
         }
     }
     pre

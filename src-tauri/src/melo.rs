@@ -1,4 +1,4 @@
-use crate::config::read_config;
+use crate::config::{api_base_url, read_config};
 use crate::music::resolve_single_track;
 use crate::AppState;
 use serde_json::{json, Value};
@@ -6,6 +6,56 @@ use std::collections::HashSet;
 use std::time::Duration;
 use tauri::State;
 use url::Url;
+
+pub async fn melo_generate_text(state: &AppState, body: &Value, timeout_secs: u64) -> Result<String, String> {
+    let local_key = read_config().melo_api_key;
+    if !local_key.is_empty() {
+        let mut url = Url::parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
+            .map_err(|e| e.to_string())?;
+        url.query_pairs_mut().append_pair("key", &local_key);
+        let resp = state
+            .http
+            .post(url.as_str())
+            .json(body)
+            .timeout(Duration::from_secs(timeout_secs))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let ok = resp.status().is_success();
+        let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+        if !ok {
+            return Err(data
+                .pointer("/error/message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Melo could not respond right now.")
+                .to_string());
+        }
+        return Ok(data
+            .pointer("/candidates/0/content/parts/0/text")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string());
+    }
+
+    let url = format!("{}/melo/generate", api_base_url());
+    let resp = state
+        .http
+        .post(&url)
+        .json(&json!({ "payload": body }))
+        .timeout(Duration::from_secs(timeout_secs))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    if data.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+        return Err(data
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Melo could not respond right now.")
+            .to_string());
+    }
+    Ok(data.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string())
+}
 
 fn join_strings(val: Option<&Value>) -> String {
     val.and_then(|v| v.as_array())
@@ -28,11 +78,6 @@ fn extract_playlist_tag(text: &str) -> Option<(usize, usize, &str)> {
 
 #[tauri::command]
 pub async fn melo_chat(state: State<'_, AppState>, payload: Value) -> Result<Value, String> {
-    let api_key = read_config().melo_api_key;
-    if api_key.is_empty() {
-        return Ok(json!({ "ok": false, "error": "Melo API key is not configured." }));
-    }
-
     let user_ctx = payload.get("userContext").cloned().unwrap_or_else(|| json!({}));
     let favs = {
         let s = join_strings(user_ctx.get("favoriteArtists"));
@@ -111,33 +156,19 @@ pub async fn melo_chat(state: State<'_, AppState>, payload: Value) -> Result<Val
         })
         .collect();
 
-    let mut url = Url::parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
-        .map_err(|e| e.to_string())?;
-    url.query_pairs_mut().append_pair("key", &api_key);
-
     let body = json!({
         "systemInstruction": { "parts": [{ "text": system_text }] },
         "contents": contents,
         "generationConfig": { "temperature": 0.7, "maxOutputTokens": 1500 }
     });
 
-    match state.http.post(url.as_str()).json(&body).timeout(Duration::from_secs(25)).send().await {
-        Ok(resp) => {
-            let ok = resp.status().is_success();
-            let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
-            if !ok {
-                let msg = data
-                    .pointer("/error/message")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Melo could not respond right now.");
-                return Ok(json!({ "ok": false, "error": msg }));
-            }
-
-            let mut raw_text = data
-                .pointer("/candidates/0/content/parts/0/text")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Ask me anything about music!")
-                .to_string();
+    match melo_generate_text(&state, &body, 25).await {
+        Ok(gen_text) => {
+            let mut raw_text = if gen_text.trim().is_empty() {
+                "Ask me anything about music!".to_string()
+            } else {
+                gen_text
+            };
 
             let mut playlist_action = Value::Null;
             if let Some((start, end, spec_str)) = extract_playlist_tag(&raw_text) {
@@ -205,17 +236,12 @@ pub async fn melo_chat(state: State<'_, AppState>, payload: Value) -> Result<Val
 
             Ok(json!({ "ok": true, "reply": raw_text, "playlistAction": playlist_action }))
         }
-        Err(e) => Ok(json!({ "ok": false, "error": e.to_string() })),
+        Err(e) => Ok(json!({ "ok": false, "error": e })),
     }
 }
 
 #[tauri::command]
 pub async fn melo_analyze_suggestions(state: State<'_, AppState>, user_context: Value) -> Result<Value, String> {
-    let api_key = read_config().melo_api_key;
-    if api_key.is_empty() {
-        return Ok(json!({ "ok": false, "tracks": [] }));
-    }
-
     let recents = user_context
         .get("recentSongs")
         .and_then(|v| v.as_array())
@@ -256,22 +282,14 @@ pub async fn melo_analyze_suggestions(state: State<'_, AppState>, user_context: 
     ]
     .join("\n");
 
-    let mut url = Url::parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
-        .map_err(|e| e.to_string())?;
-    url.query_pairs_mut().append_pair("key", &api_key);
     let body = json!({
         "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
         "generationConfig": { "temperature": 0.7, "maxOutputTokens": 450 }
     });
 
-    match state.http.post(url.as_str()).json(&body).timeout(Duration::from_secs(20)).send().await {
-        Ok(resp) if resp.status().is_success() => {
-            let data: Value = resp.json().await.unwrap_or_else(|_| json!({}));
-            let text = data
-                .pointer("/candidates/0/content/parts/0/text")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim();
+    match melo_generate_text(&state, &body, 20).await {
+        Ok(raw) => {
+            let text = raw.trim();
             let start = match text.find('[') {
                 Some(i) => i,
                 None => return Ok(json!({ "ok": false, "tracks": [] })),

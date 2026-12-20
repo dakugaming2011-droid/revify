@@ -1,4 +1,4 @@
-use crate::config::{get_device_id, read_config, read_local_state, write_config, write_local_state};
+use crate::config::{api_base_url, get_device_id, read_config, read_local_state, write_config, write_local_state};
 use crate::AppState;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -153,14 +153,58 @@ async fn send_http_response(stream: &mut tokio::net::TcpStream, status: &str, co
     let _ = stream.flush().await;
 }
 
+async fn api_post(state: &AppState, path: &str, body: &Value, timeout_secs: u64) -> Result<Value, String> {
+    let url = format!("{}{}", api_base_url(), path);
+    let resp = state
+        .http
+        .post(&url)
+        .json(body)
+        .timeout(Duration::from_secs(timeout_secs))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    resp.json::<Value>().await.map_err(|e| e.to_string())
+}
+
+async fn api_get_json(state: &AppState, path: &str, timeout_secs: u64) -> Result<Value, String> {
+    let url = format!("{}{}", api_base_url(), path);
+    let resp = state
+        .http
+        .get(&url)
+        .timeout(Duration::from_secs(timeout_secs))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    resp.json::<Value>().await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn auth_get_state(state: State<'_, AppState>) -> Result<Value, String> {
     let local = read_local_state();
+    let device_id = get_device_id();
+
     if get_redis(&state).await.is_none() {
+        if let Ok(resp) = api_post(&state, "/auth/state", &json!({ "deviceId": device_id }), 8).await {
+            if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+                let session = resp
+                    .get("session")
+                    .filter(|v| !v.is_null())
+                    .cloned()
+                    .or_else(|| local.get("session").cloned())
+                    .unwrap_or(Value::Null);
+                let prefs = resp
+                    .get("prefs")
+                    .cloned()
+                    .or_else(|| local.get("prefs").cloned())
+                    .unwrap_or_else(|| json!({ "privateSession": false, "reduceMotion": false }));
+                let next = json!({ "session": session, "prefs": prefs });
+                write_local_state(&next);
+                return Ok(next);
+            }
+        }
         return Ok(local);
     }
 
-    let device_id = get_device_id();
     let sess_key = format!("revify:session:{}", device_id);
     let prefs_key = format!("revify:prefs:{}", device_id);
     let (raw_session, raw_prefs) = tokio::join!(
@@ -202,6 +246,32 @@ pub async fn auth_register(state: State<'_, AppState>, payload: Value) -> Result
     let password = payload.get("password").and_then(|v| v.as_str()).unwrap_or("");
     if username.is_empty() || email.is_empty() || password.is_empty() {
         return Ok(json!({ "ok": false, "error": "Please fill in all fields." }));
+    }
+
+    if get_redis(&state).await.is_none() {
+        let device_id = get_device_id();
+        return match api_post(
+            &state,
+            "/auth/register",
+            &json!({ "deviceId": device_id, "username": username, "email": email, "password": password }),
+            12,
+        )
+        .await
+        {
+            Ok(resp) => {
+                if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+                    if let Some(u) = resp.get("user") {
+                        let mut local = read_local_state();
+                        if let Some(obj) = local.as_object_mut() {
+                            obj.insert("session".to_string(), u.clone());
+                        }
+                        write_local_state(&local);
+                    }
+                }
+                Ok(resp)
+            }
+            Err(e) => Ok(json!({ "ok": false, "error": e })),
+        };
     }
 
     let email_key = format!("revify:user:email:{}", email.to_lowercase());
@@ -248,11 +318,33 @@ pub async fn auth_register(state: State<'_, AppState>, payload: Value) -> Result
 
 #[tauri::command]
 pub async fn auth_login(state: State<'_, AppState>, payload: Value) -> Result<Value, String> {
-    if get_redis(&state).await.is_none() {
-        return Ok(json!({ "ok": false, "error": "Redis connection not available." }));
-    }
     let identifier = payload.get("identifier").and_then(|v| v.as_str()).unwrap_or("").trim();
     let password = payload.get("password").and_then(|v| v.as_str()).unwrap_or("");
+    if get_redis(&state).await.is_none() {
+        let device_id = get_device_id();
+        return match api_post(
+            &state,
+            "/auth/login",
+            &json!({ "deviceId": device_id, "identifier": identifier, "password": password }),
+            12,
+        )
+        .await
+        {
+            Ok(resp) => {
+                if resp.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+                    if let Some(u) = resp.get("user") {
+                        let mut local = read_local_state();
+                        if let Some(obj) = local.as_object_mut() {
+                            obj.insert("session".to_string(), u.clone());
+                        }
+                        write_local_state(&local);
+                    }
+                }
+                Ok(resp)
+            }
+            Err(_) => Ok(json!({ "ok": false, "error": "Unable to reach server. Try again." })),
+        };
+    }
     let id_lower = identifier.to_lowercase();
     let email = if id_lower.contains('@') {
         id_lower
@@ -337,6 +429,15 @@ pub async fn auth_update_profile(state: State<'_, AppState>, updates: Value) -> 
             let merged = merge_objects(&existing, &updated);
             redis_set(&state, &key, &merged.to_string()).await;
         }
+    } else {
+        let device_id = get_device_id();
+        let _ = api_post(
+            &state,
+            "/auth/update-profile",
+            &json!({ "deviceId": device_id, "user": updated }),
+            8,
+        )
+        .await;
     }
 
     Ok(json!({ "ok": true, "user": updated }))
@@ -349,28 +450,59 @@ pub async fn auth_switch_account(state: State<'_, AppState>, user: Value) -> Res
         _ => return Ok(json!({ "ok": false })),
     };
     let mut target = user.clone();
-    if let Some(provider) = user.get("provider").and_then(|v| v.as_str()) {
-        if let Some(raw) = redis_get(&state, &format!("revify:user:{}:{}", provider, email)).await {
-            if let Ok(mut stored) = serde_json::from_str::<Value>(&raw) {
-                if let Some(obj) = stored.as_object_mut() {
-                    obj.remove("passwordHash");
+    if get_redis(&state).await.is_some() {
+        if let Some(provider) = user.get("provider").and_then(|v| v.as_str()) {
+            if let Some(raw) = redis_get(&state, &format!("revify:user:{}:{}", provider, email)).await {
+                if let Ok(mut stored) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(obj) = stored.as_object_mut() {
+                        obj.remove("passwordHash");
+                    }
+                    target = merge_objects(&target, &stored);
                 }
-                target = merge_objects(&target, &stored);
             }
         }
+        persist_session(&state, Some(target.clone())).await;
+    } else {
+        let device_id = get_device_id();
+        if let Ok(resp) = api_post(
+            &state,
+            "/auth/switch-account",
+            &json!({ "deviceId": device_id, "user": user }),
+            8,
+        )
+        .await
+        {
+            if let Some(u) = resp.get("user") {
+                target = u.clone();
+            }
+        }
+        persist_session(&state, Some(target.clone())).await;
     }
-    persist_session(&state, Some(target.clone())).await;
     Ok(json!({ "ok": true, "user": target }))
 }
 
 #[tauri::command]
 pub async fn auth_save_prefs(state: State<'_, AppState>, prefs: Value) -> Result<Value, String> {
+    if get_redis(&state).await.is_none() {
+        let device_id = get_device_id();
+        let _ = api_post(
+            &state,
+            "/auth/save-prefs",
+            &json!({ "deviceId": device_id, "prefs": prefs }),
+            8,
+        )
+        .await;
+    }
     persist_prefs(&state, prefs).await;
     Ok(json!({ "ok": true }))
 }
 
 #[tauri::command]
 pub async fn auth_logout(state: State<'_, AppState>) -> Result<Value, String> {
+    if get_redis(&state).await.is_none() {
+        let device_id = get_device_id();
+        let _ = api_post(&state, "/auth/logout", &json!({ "deviceId": device_id }), 8).await;
+    }
     persist_session(&state, None).await;
     Ok(json!({ "ok": true }))
 }
@@ -378,8 +510,9 @@ pub async fn auth_logout(state: State<'_, AppState>) -> Result<Value, String> {
 #[tauri::command]
 pub fn oauth_get_config() -> Value {
     let cfg = read_config();
+    let has_remote = !api_base_url().is_empty();
     json!({
-        "hasGoogle": !cfg.google_client_id.is_empty(),
+        "hasGoogle": !cfg.google_client_id.is_empty() || has_remote,
         "hasApple": !cfg.apple_client_id.is_empty() && !cfg.apple_redirect_uri.is_empty(),
         "googleClientId": cfg.google_client_id,
     })
@@ -397,7 +530,21 @@ pub fn oauth_save_config(payload: Value) -> Value {
 #[tauri::command]
 pub async fn oauth_google(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     let cfg = read_config();
-    if cfg.google_client_id.is_empty() {
+    let use_remote_exchange = cfg.google_client_id.is_empty() || cfg.google_client_secret.is_empty();
+    let client_id = if !cfg.google_client_id.is_empty() {
+        cfg.google_client_id.clone()
+    } else {
+        match api_get_json(&state, "/config", 8).await {
+            Ok(data) => data
+                .get("googleClientId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string(),
+            Err(_) => String::new(),
+        }
+    };
+    if client_id.is_empty() {
         return Ok(json!({ "ok": false, "needsConfig": true }));
     }
 
@@ -416,7 +563,7 @@ pub async fn oauth_google(app: AppHandle, state: State<'_, AppState>) -> Result<
         .map_err(|e| e.to_string())?;
     auth_url
         .query_pairs_mut()
-        .append_pair("client_id", &cfg.google_client_id)
+        .append_pair("client_id", &client_id)
         .append_pair("redirect_uri", &redirect_uri)
         .append_pair("response_type", "code")
         .append_pair("scope", "openid email profile")
@@ -469,8 +616,40 @@ pub async fn oauth_google(app: AppHandle, state: State<'_, AppState>) -> Result<
             }
 
             let code_val = code.unwrap_or_default();
+            if use_remote_exchange {
+                let device_id = get_device_id();
+                let resp = api_post(
+                    &state,
+                    "/oauth/google/exchange",
+                    &json!({
+                        "deviceId": device_id,
+                        "code": code_val,
+                        "codeVerifier": code_verifier,
+                        "redirectUri": redirect_uri,
+                    }),
+                    18,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+                if resp.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+                    let msg = resp
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Google sign-in failed.");
+                    let page = result_page("Authentication failed", msg);
+                    send_http_response(&mut stream, "200 OK", "text/html; charset=utf-8", &page).await;
+                    return Ok(json!({ "ok": false, "error": msg }));
+                }
+                let user = resp.get("user").cloned().unwrap_or_else(|| json!({}));
+                persist_session(&state, Some(user.clone())).await;
+                let disp_name = user.get("name").and_then(|v| v.as_str()).unwrap_or("Listener");
+                let page = result_page("Signed in to Revify", &format!("Welcome, {}. You can close this tab.", disp_name));
+                send_http_response(&mut stream, "200 OK", "text/html; charset=utf-8", &page).await;
+                return Ok(json!({ "ok": true, "user": user }));
+            }
+
             let mut params = vec![
-                ("client_id", cfg.google_client_id.clone()),
+                ("client_id", client_id.clone()),
                 ("code", code_val),
                 ("code_verifier", code_verifier.clone()),
                 ("grant_type", "authorization_code".to_string()),
