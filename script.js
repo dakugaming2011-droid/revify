@@ -436,8 +436,11 @@
     return out;
   };
 
+  let lyricLineNodes = [];
+
   const loadLyricsForTrack = async (track) => {
     syncedLines = [];
+    lyricLineNodes = [];
     activeLyricIdx = -1;
     npLyricsScroll.innerHTML = `<div class="lib-empty-sub">Loading lyrics...</div>`;
 
@@ -461,6 +464,7 @@
         npLyricsScroll.innerHTML = syncedLines
           .map((l, i) => `<div class="lyric-line" data-lyric-idx="${i}">${l.text}</div>`)
           .join('');
+        lyricLineNodes = Array.from(npLyricsScroll.querySelectorAll('.lyric-line'));
         return;
       }
     }
@@ -474,36 +478,38 @@
   };
 
   const updateSyncedLyrics = (curSec) => {
-    if (syncedLines.length === 0) return;
+    if (syncedLines.length === 0 || lyricLineNodes.length === 0) return;
     let nextIdx = -1;
     for (let i = 0; i < syncedLines.length; i++) {
       if (curSec >= syncedLines[i].timeSec) nextIdx = i;
       else break;
     }
     if (nextIdx === activeLyricIdx) return;
+    const prevIdx = activeLyricIdx;
     activeLyricIdx = nextIdx;
-    const nodes = npLyricsScroll.querySelectorAll('.lyric-line');
-    nodes.forEach((n, i) => {
-      n.classList.toggle('active', i === activeLyricIdx);
-      n.classList.toggle('past', activeLyricIdx >= 0 && i < activeLyricIdx);
-    });
-    const activeNode = nodes[activeLyricIdx];
+    // Update only changed classes instead of touching every DOM node
+    for (let i = 0; i < lyricLineNodes.length; i++) {
+      const n = lyricLineNodes[i];
+      const shouldActive = i === activeLyricIdx;
+      const shouldPast = activeLyricIdx >= 0 && i < activeLyricIdx;
+      if (shouldActive !== (i === prevIdx)) n.classList.toggle('active', shouldActive);
+      n.classList.toggle('past', shouldPast);
+    }
+    const activeNode = lyricLineNodes[activeLyricIdx];
     if (activeLyricIdx >= 0 && activeNode) {
-      const boxRect = npLyricsScroll.getBoundingClientRect();
-      const lineRect = activeNode.getBoundingClientRect();
       const targetTop = Math.max(
         0,
-        npLyricsScroll.scrollTop + (lineRect.top - boxRect.top) - (npLyricsScroll.clientHeight - activeNode.offsetHeight) * 0.45
+        activeNode.offsetTop - (npLyricsScroll.clientHeight - activeNode.offsetHeight) * 0.45
       );
       npLyricsScroll.scrollTo({ top: targetTop, behavior: 'smooth' });
     }
   };
 
   setInterval(() => {
-    if (currentAudio && !currentAudio.paused && !isSeeking && syncedLines.length > 0) {
+    if (currentAudio && !currentAudio.paused && !isSeeking && syncedLines.length > 0 && !document.hidden) {
       updateSyncedLyrics(currentAudio.currentTime + 0.28);
     }
-  }, 60);
+  }, 100);
 
   const playSongItem = async (track, queue = null, idx = 0) => {
     if (!track) return;
@@ -767,7 +773,7 @@
         (t) => `
       <div class="song-card ${playingTrackId === t.id ? 'playing' : ''}" data-play-json='${JSON.stringify(t).replace(/'/g, '&#39;')}'>
         <div class="song-cover-wrap">
-          <img src="${t.cover}" alt="${t.title}" loading="lazy" />
+          <img src="${t.cover}" alt="${t.title}" loading="lazy" decoding="async" />
           <button type="button" class="card-play-fab" aria-label="Play ${t.title}">${PLAY_SVG || '<svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>'}</button>
         </div>
         <div class="song-title">${t.title}</div>
@@ -811,7 +817,7 @@
         (t) => `
       <div class="song-card ${playingTrackId === t.id ? 'playing' : ''}" data-play-json='${JSON.stringify(t).replace(/'/g, '&#39;')}'>
         <div class="song-cover-wrap">
-          <img src="${t.cover}" alt="${t.title}" loading="lazy" />
+          <img src="${t.cover}" alt="${t.title}" loading="lazy" decoding="async" />
           <button type="button" class="card-play-fab" aria-label="Play ${t.title}">${PLAY_SVG}</button>
         </div>
         <div class="song-title">${t.title}</div>
@@ -2307,12 +2313,41 @@
 
   // Boot: Instant logo on frame 0, then sync Redis session without resetting login
 
-  // Continuous 60fps Infinite Loop Carousel + Smooth Lerp Mouse-Wheel Scroll
+  // Silky 120fps Infinite Loop Carousel (Zero per-frame layout thrash + dt-independent lerp)
   const setupInfiniteMarquee = (container, pxPerSec) => {
+    if (!container) return;
     let hovered = false;
     let offset = 0;
     let targetOffset = 0;
+    let lastDrawn = -1;
     let lastTime = performance.now();
+    let track = null;
+    let half = 0;
+    let clientW = 0;
+    let childCount = 0;
+
+    const measure = () => {
+      track = container.querySelector('.marquee-track');
+      if (!track) {
+        half = 0;
+        childCount = 0;
+        return;
+      }
+      childCount = track.children.length;
+      half = track.scrollWidth / 2;
+      clientW = container.clientWidth;
+    };
+
+    measure();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    if (ro) ro.observe(container);
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(() => {
+      measure();
+      if (track && ro) {
+        try { ro.observe(track); } catch {}
+      }
+    }) : null;
+    if (mo) mo.observe(container, { childList: true });
 
     container.addEventListener('mouseenter', () => { hovered = true; });
     container.addEventListener('mouseleave', () => {
@@ -2320,31 +2355,39 @@
       targetOffset = offset;
     });
     container.addEventListener('wheel', (e) => {
-      const track = container.querySelector('.marquee-track');
-      if (!track) return;
-      const half = track.scrollWidth / 2;
-      if (half <= container.clientWidth) return;
+      if (!track || half <= clientW) return;
       e.preventDefault();
-      targetOffset += (e.deltaY + e.deltaX) * 0.85;
+      targetOffset += (e.deltaY + e.deltaX) * 0.9;
     }, { passive: false });
 
     const frame = (now) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      const track = container.querySelector('.marquee-track');
-      if (track && !homeFeed.hidden && !document.hidden) {
-        const half = track.scrollWidth / 2;
-        if (track.children.length >= 12 && half > container.clientWidth) {
-          if (!hovered) {
-            offset += pxPerSec * dt;
-            targetOffset = offset;
+      if (
+        track &&
+        !homeFeed.hidden &&
+        !document.hidden &&
+        !document.body.classList.contains('reduce-motion') &&
+        childCount >= 12 &&
+        half > clientW
+      ) {
+        if (!hovered) {
+          offset += pxPerSec * dt;
+          targetOffset = offset;
+        } else {
+          const delta = targetOffset - offset;
+          if (Math.abs(delta) > 0.04) {
+            offset += delta * (1 - Math.exp(-10 * dt));
           } else {
-            offset += (targetOffset - offset) * 0.14;
+            offset = targetOffset;
           }
-          offset = ((offset % half) + half) % half;
-          if (!hovered) targetOffset = offset;
-          track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+        }
+        offset = ((offset % half) + half) % half;
+        if (!hovered) targetOffset = offset;
+        if (Math.abs(offset - lastDrawn) > 0.04) {
+          lastDrawn = offset;
+          track.style.transform = `translate3d(${-offset.toFixed(2)}px, 0, 0)`;
         }
       }
       requestAnimationFrame(frame);

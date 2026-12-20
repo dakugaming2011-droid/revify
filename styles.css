@@ -934,6 +934,7 @@ button {
   padding: 12px 12px 10px;
   min-height: 0;
   overflow: hidden;
+  contain: layout style;
 }
 
 .library-sidebar::after {
@@ -1863,6 +1864,8 @@ button {
   gap: 30px;
   padding: 24px 28px 104px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout style;
   animation: workspaceIn 0.4s var(--ease-expo) forwards;
 }
 
@@ -1884,6 +1887,8 @@ button {
   flex-wrap: nowrap;
   gap: 14px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  contain: layout style;
   padding-bottom: 6px;
   scrollbar-width: none;
 }
@@ -1897,6 +1902,8 @@ button {
   flex-wrap: nowrap;
   gap: 14px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  contain: layout style;
   padding-bottom: 6px;
   scrollbar-width: none;
 }
@@ -1911,6 +1918,9 @@ button {
   gap: 14px;
   width: max-content;
   will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  contain: layout style;
 }
 
 .song-card,
@@ -1926,7 +1936,9 @@ button {
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background 0.18s ease, transform 0.22s var(--ease-expo);
+  contain: layout style;
+  backface-visibility: hidden;
+  transition: background 0.16s ease, transform 0.2s var(--ease-expo);
 }
 
 .row-arrows {
@@ -2083,6 +2095,8 @@ button {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout style;
   animation: workspaceIn 0.35s var(--ease-expo) forwards;
 }
 
@@ -2103,7 +2117,8 @@ button {
   background-position: center 25%;
   opacity: 0.42;
   filter: blur(2px) saturate(1.1);
-  transform: scale(1.04);
+  transform: translate3d(0, 0, 0) scale(1.04);
+  will-change: transform;
 }
 
 .artist-hero::after {
@@ -2579,18 +2594,17 @@ button {
   object-fit: cover;
 }
 
-/* Separate Floating Now-Playing Player Dock (Centered, Clean Matte, No Outline/Glow) */
+/* Separate Floating Now-Playing Player Dock (Centered, Clean Matte, GPU-composited 120fps) */
 .player-dock {
   position: fixed;
   left: 50%;
   bottom: 14px;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
   width: min(720px, calc(100% - 40px));
   height: 66px;
   padding: 0 20px;
   border-radius: 999px;
   background: rgba(20, 20, 24, 0.96);
-  backdrop-filter: blur(18px);
   border: none;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.78);
   display: grid;
@@ -2598,23 +2612,25 @@ button {
   align-items: center;
   gap: 14px;
   z-index: 35;
-  transition: background 0.2s ease, transform 0.25s var(--ease-expo);
-  animation: playerSlideUp 0.42s var(--ease-expo) forwards;
+  contain: layout style;
+  will-change: transform;
+  transition: background 0.18s ease, transform 0.2s var(--ease-expo);
+  animation: playerSlideUp 0.38s var(--ease-expo) forwards;
 }
 
 .player-dock:hover {
   background: rgba(24, 24, 29, 0.98);
-  transform: translateX(-50%) translateY(-2px);
+  transform: translate3d(-50%, -2px, 0);
 }
 
 @keyframes playerSlideUp {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(18px);
+    transform: translate3d(-50%, 18px, 0);
   }
   to {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -2830,6 +2846,7 @@ button {
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+  contain: layout style;
   animation: workspaceIn 0.35s var(--ease-expo) forwards;
 }
 
@@ -2910,6 +2927,8 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout style;
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -2932,7 +2951,8 @@ button {
   color: rgba(255, 255, 255, 0.44);
   cursor: pointer;
   transform-origin: left center;
-  transition: color 0.25s ease, transform 0.3s var(--ease-expo), text-shadow 0.25s ease, opacity 0.25s ease;
+  transform: translate3d(0, 0, 0);
+  transition: color 0.2s ease, transform 0.24s var(--ease-expo), opacity 0.2s ease;
 }
 
 .lyric-line.past {
@@ -3407,13 +3427,11 @@ button {
 @keyframes modalIn {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.94);
-    filter: blur(4px);
+    transform: translate3d(0, 12px, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -3806,9 +3824,9 @@ button {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(6, 6, 10, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(6, 6, 10, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   animation: umFadeIn 0.2s ease forwards;
 }
 
