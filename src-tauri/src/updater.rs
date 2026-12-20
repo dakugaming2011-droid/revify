@@ -6,8 +6,8 @@ use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CACHE_CONTROL, IF_N
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, State};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, State};
 
 const GITHUB_REPO: &str = "dakugaming2011-droid/revify";
 const UI_FILES: [&str; 3] = ["index.html", "styles.css", "script.js"];
@@ -330,6 +330,181 @@ pub fn app_get_live_ui() -> Value {
     })
 }
 
+fn emit_progress(
+    app: &AppHandle,
+    phase: &str,
+    file: &str,
+    downloaded: u64,
+    total: u64,
+    files_done: usize,
+    files_total: usize,
+    speed_kbps: u64,
+    message: &str,
+) {
+    let eff_total = total.max(downloaded);
+    let percent = if phase == "restarting" || phase == "done" {
+        100u64
+    } else if eff_total > 0 {
+        ((downloaded as f64 / eff_total as f64) * 100.0).round().clamp(0.0, 99.0) as u64
+    } else {
+        0
+    };
+    let _ = app.emit(
+        "update:progress",
+        json!({
+            "phase": phase,
+            "file": file,
+            "downloadedBytes": downloaded,
+            "totalBytes": eff_total,
+            "percent": percent,
+            "filesDone": files_done,
+            "filesTotal": files_total,
+            "speedKbps": speed_kbps,
+            "message": message,
+        }),
+    );
+}
+
+async fn fetch_update_manifest(state: &AppState, remote_sha: &str) -> (u64, Vec<String>) {
+    if let Some(cached) = state.updater_cache.lock().await.manifests.get(remote_sha).cloned() {
+        return cached;
+    }
+
+    let mut total_bytes: u64 = 0;
+    let mut asset_names: Vec<String> = Vec::new();
+
+    // 1. Root UI files sizes from GitHub contents API
+    let root_url = format!(
+        "https://api.github.com/repos/{}/contents/?ref={}",
+        GITHUB_REPO, remote_sha
+    );
+    if let Ok(resp) = state
+        .http
+        .get(&root_url)
+        .headers(github_api_headers())
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(Value::Array(entries)) = resp.json::<Value>().await {
+                for item in entries {
+                    let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    if UI_FILES.contains(&name) {
+                        total_bytes += item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Assets list + exact sizes from GitHub contents API
+    let assets_url = format!(
+        "https://api.github.com/repos/{}/contents/assets?ref={}",
+        GITHUB_REPO, remote_sha
+    );
+    if let Ok(resp) = state
+        .http
+        .get(&assets_url)
+        .headers(github_api_headers())
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(Value::Array(entries)) = resp.json::<Value>().await {
+                for item in entries {
+                    let is_file = item.get("type").and_then(|v| v.as_str()) == Some("file");
+                    let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    if !is_file || name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
+                        continue;
+                    }
+                    total_bytes += item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+                    asset_names.push(name.to_string());
+                }
+            }
+        }
+    }
+
+    // Fallback conservative estimate if API was temporarily unreachable
+    if total_bytes == 0 {
+        total_bytes = 750_000;
+    }
+
+    let result = (total_bytes, asset_names);
+    state
+        .updater_cache
+        .lock()
+        .await
+        .manifests
+        .insert(remote_sha.to_string(), result.clone());
+    result
+}
+
+async fn download_streamed_bytes(
+    state: &AppState,
+    app: &AppHandle,
+    url: &str,
+    label: &str,
+    downloaded: &mut u64,
+    total_bytes: &mut u64,
+    files_done: usize,
+    files_total: usize,
+    started: Instant,
+) -> Result<Vec<u8>, String> {
+    let mut resp = state
+        .http
+        .get(url)
+        .headers(github_api_headers())
+        .timeout(Duration::from_secs(25))
+        .send()
+        .await
+        .map_err(|e| format!("Failed fetching {}: {}", label, e))?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {} fetching {}", resp.status(), label));
+    }
+
+    let mut out = Vec::new();
+    let mut last_emit = Instant::now();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream error on {}: {}", label, e))? {
+        *downloaded += chunk.len() as u64;
+        if *downloaded > *total_bytes {
+            *total_bytes = *downloaded;
+        }
+        out.extend_from_slice(&chunk);
+        if last_emit.elapsed() >= Duration::from_millis(55) {
+            let secs = started.elapsed().as_secs_f64().max(0.05);
+            let speed_kbps = ((*downloaded as f64 / 1024.0) / secs).round() as u64;
+            emit_progress(
+                app,
+                "downloading",
+                label,
+                *downloaded,
+                *total_bytes,
+                files_done,
+                files_total,
+                speed_kbps,
+                &format!("Downloading {}...", label),
+            );
+            last_emit = Instant::now();
+        }
+    }
+    let secs = started.elapsed().as_secs_f64().max(0.05);
+    let speed_kbps = ((*downloaded as f64 / 1024.0) / secs).round() as u64;
+    emit_progress(
+        app,
+        "downloading",
+        label,
+        *downloaded,
+        *total_bytes,
+        files_done + 1,
+        files_total,
+        speed_kbps,
+        &format!("Downloaded {}", label),
+    );
+    Ok(out)
+}
+
 #[tauri::command]
 pub async fn app_check_update(state: State<'_, AppState>) -> Result<Value, String> {
     let remote_sha = get_remote_main_sha(&state).await;
@@ -338,12 +513,20 @@ pub async fn app_check_update(state: State<'_, AppState>) -> Result<Value, Strin
         return Ok(json!({ "updateAvailable": false, "localSha": local_sha, "error": "GitHub unreachable" }));
     }
     if local_sha.is_empty() || remote_sha != local_sha {
-        let commit_message = get_commit_summary(&state, &remote_sha).await;
+        let (commit_message, (total_bytes, asset_names)) = tokio::join!(
+            get_commit_summary(&state, &remote_sha),
+            fetch_update_manifest(&state, &remote_sha)
+        );
+        let file_count = UI_FILES.len() + asset_names.len();
+        let total_mb = (total_bytes as f64 / (1024.0 * 1024.0) * 100.0).round() / 100.0;
         return Ok(json!({
             "updateAvailable": true,
             "remoteSha": remote_sha,
             "localSha": local_sha,
             "commitMessage": commit_message,
+            "totalBytes": total_bytes,
+            "totalMb": total_mb,
+            "fileCount": file_count,
         }));
     }
     Ok(json!({ "updateAvailable": false, "remoteSha": remote_sha, "localSha": local_sha }))
@@ -360,16 +543,38 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
     }
 
     let res = (|| async {
+        emit_progress(&app, "preparing", "", 0, 0, 0, 0, 0, "Checking latest release on GitHub...");
         let remote_sha = get_remote_main_sha(&state).await;
         if remote_sha.is_empty() {
-            return json!({ "ok": false, "error": "GitHub unreachable" });
+            let err = "GitHub unreachable".to_string();
+            emit_progress(&app, "error", "", 0, 0, 0, 0, 0, &err);
+            return json!({ "ok": false, "error": err });
         }
+
+        let (mut total_bytes, asset_names) = fetch_update_manifest(&state, &remote_sha).await;
+        let files_total = UI_FILES.len() + asset_names.len();
+        let mut downloaded: u64 = 0;
+        let mut files_done: usize = 0;
+        let started = Instant::now();
+
+        emit_progress(
+            &app,
+            "preparing",
+            "",
+            0,
+            total_bytes,
+            0,
+            files_total,
+            0,
+            "Preparing staging folder...",
+        );
 
         let sd = stage_dir();
         let ld = live_dir();
         let pd = prev_dir();
         let _ = fs::remove_dir_all(&sd);
         if let Err(e) = fs::create_dir_all(&sd) {
+            emit_progress(&app, "error", "", downloaded, total_bytes, files_done, files_total, 0, &e.to_string());
             return json!({ "ok": false, "error": e.to_string() });
         }
         let stage_assets = sd.join("assets");
@@ -392,31 +597,79 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
                 "https://raw.githubusercontent.com/{}/{}/{}",
                 GITHUB_REPO, remote_sha, file
             );
-            let resp = match state
-                .http
-                .get(&url)
-                .headers(github_api_headers())
-                .timeout(Duration::from_secs(15))
-                .send()
-                .await
+            let bytes = match download_streamed_bytes(
+                &state,
+                &app,
+                &url,
+                file,
+                &mut downloaded,
+                &mut total_bytes,
+                files_done,
+                files_total,
+                started,
+            )
+            .await
             {
-                Ok(r) if r.status().is_success() => r,
-                Ok(r) => return json!({ "ok": false, "error": format!("HTTP {} fetching {}", r.status(), file) }),
-                Err(e) => return json!({ "ok": false, "error": format!("Failed fetching {}: {}", file, e) }),
+                Ok(b) => b,
+                Err(e) => {
+                    emit_progress(&app, "error", file, downloaded, total_bytes, files_done, files_total, 0, &e);
+                    return json!({ "ok": false, "error": e });
+                }
             };
-            let text = match resp.text().await {
-                Ok(t) => t.strip_prefix('\u{FEFF}').unwrap_or(&t).to_string(),
-                Err(e) => return json!({ "ok": false, "error": e.to_string() }),
-            };
-            if text.trim().is_empty() {
-                return json!({ "ok": false, "error": format!("Empty {} downloaded", file) });
+            let text = String::from_utf8_lossy(&bytes).to_string();
+            let clean = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
+            if clean.trim().is_empty() {
+                let err = format!("Empty {} downloaded", file);
+                emit_progress(&app, "error", file, downloaded, total_bytes, files_done, files_total, 0, &err);
+                return json!({ "ok": false, "error": err });
             }
-            if let Err(e) = write_text_no_bom(&sd.join(file), &text) {
+            if let Err(e) = write_text_no_bom(&sd.join(file), clean) {
+                emit_progress(&app, "error", file, downloaded, total_bytes, files_done, files_total, 0, &e);
                 return json!({ "ok": false, "error": e });
             }
+            files_done += 1;
         }
 
-        sync_assets_from_github(&state, &remote_sha, &stage_assets).await;
+        for name in &asset_names {
+            let url = format!(
+                "https://raw.githubusercontent.com/{}/{}/assets/{}",
+                GITHUB_REPO, remote_sha, name
+            );
+            let label = format!("assets/{}", name);
+            match download_streamed_bytes(
+                &state,
+                &app,
+                &url,
+                &label,
+                &mut downloaded,
+                &mut total_bytes,
+                files_done,
+                files_total,
+                started,
+            )
+            .await
+            {
+                Ok(bytes) => {
+                    let _ = fs::write(stage_assets.join(name), &bytes);
+                }
+                Err(_) => {
+                    // Non-fatal: preserved local copy stays in place
+                }
+            }
+            files_done += 1;
+        }
+
+        emit_progress(
+            &app,
+            "installing",
+            "",
+            downloaded,
+            total_bytes.max(downloaded),
+            files_done,
+            files_total,
+            0,
+            "Applying update...",
+        );
 
         let now_secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -429,6 +682,7 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
             "updatedAt": now_secs,
         });
         if let Err(e) = write_text_no_bom(&sd.join("version.json"), &serde_json::to_string_pretty(&ver_json).unwrap_or_default()) {
+            emit_progress(&app, "error", "", downloaded, total_bytes, files_done, files_total, 0, &e);
             return json!({ "ok": false, "error": e });
         }
 
@@ -437,7 +691,9 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
         let mut moved_old = false;
         if ld.exists() {
             if let Err(e) = fs::rename(&ld, &pd) {
-                return json!({ "ok": false, "error": format!("Swap failed: {}", e) });
+                let err = format!("Swap failed: {}", e);
+                emit_progress(&app, "error", "", downloaded, total_bytes, files_done, files_total, 0, &err);
+                return json!({ "ok": false, "error": err });
             }
             moved_old = true;
         }
@@ -445,17 +701,31 @@ pub async fn app_apply_update(app: AppHandle, state: State<'_, AppState>) -> Res
             if moved_old && !ld.exists() && pd.exists() {
                 let _ = fs::rename(&pd, &ld);
             }
-            return json!({ "ok": false, "error": format!("Activate failed: {}", e) });
+            let err = format!("Activate failed: {}", e);
+            emit_progress(&app, "error", "", downloaded, total_bytes, files_done, files_total, 0, &err);
+            return json!({ "ok": false, "error": err });
         }
         let _ = fs::remove_dir_all(&pd);
 
+        emit_progress(
+            &app,
+            "restarting",
+            "",
+            downloaded,
+            downloaded.max(total_bytes),
+            files_total,
+            files_total,
+            0,
+            "Update complete! Restarting Revify...",
+        );
+
         let app_clone = app.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            tokio::time::sleep(Duration::from_millis(450)).await;
             app_clone.restart();
         });
 
-        json!({ "ok": true, "remoteSha": remote_sha })
+        json!({ "ok": true, "remoteSha": remote_sha, "downloadedBytes": downloaded })
     })()
     .await;
 

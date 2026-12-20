@@ -26,6 +26,7 @@ pub struct UpdaterCache {
     pub etag: String,
     pub sha: String,
     pub messages: HashMap<String, String>,
+    pub manifests: HashMap<String, (u64, Vec<String>)>,
 }
 
 #[derive(Clone)]

@@ -2794,10 +2794,206 @@
     });
   }
 
-  // Custom GitHub Self-Updater Check
+  // Custom GitHub Self-Updater Check + Dedicated Update UI Modal
   if (isElectron && window.revifyBridge.checkUpdate && updateBtn) {
+    const updateModal = document.getElementById('updateModal');
+    const umLogoRing = document.getElementById('umLogoRing');
+    const umBadge = document.getElementById('umBadge');
+    const umTitle = document.getElementById('umTitle');
+    const umCommitMsg = document.getElementById('umCommitMsg');
+    const umTotalSize = document.getElementById('umTotalSize');
+    const umFileCount = document.getElementById('umFileCount');
+    const umShaRange = document.getElementById('umShaRange');
+    const umPhase = document.getElementById('umPhase');
+    const umPct = document.getElementById('umPct');
+    const umBarFill = document.getElementById('umBarFill');
+    const umDownloaded = document.getElementById('umDownloaded');
+    const umFileNow = document.getElementById('umFileNow');
+    const umSpeed = document.getElementById('umSpeed');
+    const umError = document.getElementById('umError');
+    const umLaterBtn = document.getElementById('umLaterBtn');
+    const umStartBtn = document.getElementById('umStartBtn');
+
+    const fmtSize = (bytes) => {
+      const b = Number(bytes) || 0;
+      if (b <= 0) return '0.00 MB';
+      const mb = b / (1024 * 1024);
+      if (mb >= 0.01) return `${mb.toFixed(2)} MB`;
+      return `${Math.max(1, Math.round(b / 1024))} KB`;
+    };
+
     let lastCheckAt = 0;
     let isUpdating = false;
+    let pendingUpdate = null;
+    let unlistenProgress = null;
+
+    const populateUpdateModal = (info) => {
+      if (!updateModal || !info) return;
+      const localShort = (info.localSha || '').slice(0, 7) || 'local';
+      const remoteShort = (info.remoteSha || '').slice(0, 7) || 'latest';
+      const sizeText = info.totalBytes ? fmtSize(info.totalBytes) : (info.totalMb ? `${Number(info.totalMb).toFixed(2)} MB` : '~0.75 MB');
+      if (umBadge) umBadge.textContent = 'UPDATE READY';
+      if (umTitle) umTitle.textContent = 'Update Available';
+      if (umCommitMsg) umCommitMsg.textContent = info.commitMessage || 'A new Revify update is ready from GitHub.';
+      if (umTotalSize) umTotalSize.textContent = sizeText;
+      if (umFileCount) umFileCount.textContent = info.fileCount ? `${info.fileCount} files` : 'UI + assets';
+      if (umShaRange) umShaRange.textContent = `${localShort}→${remoteShort}`;
+      if (!isUpdating) {
+        if (umPhase) umPhase.textContent = 'Ready to download';
+        if (umPct) { umPct.textContent = '0%'; umPct.classList.remove('done'); }
+        if (umBarFill) { umBarFill.style.width = '0%'; umBarFill.classList.remove('active', 'done'); }
+        if (umDownloaded) umDownloaded.textContent = `0.00 MB / ${sizeText}`;
+        if (umFileNow) umFileNow.textContent = 'Click Update Now';
+        if (umSpeed) umSpeed.textContent = '';
+        if (umError) { umError.hidden = true; umError.textContent = ''; }
+        if (umLogoRing) umLogoRing.classList.remove('downloading', 'done');
+        if (umLaterBtn) umLaterBtn.disabled = false;
+        if (umStartBtn) { umStartBtn.disabled = false; umStartBtn.textContent = `Update Now (${sizeText})`; }
+      }
+    };
+
+    const applyProgressPayload = (p) => {
+      if (!p) return;
+      const total = Number(p.totalBytes) || pendingUpdate?.totalBytes || 0;
+      const done = Number(p.downloadedBytes) || 0;
+      const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+
+      if (umTotalSize && total > 0) umTotalSize.textContent = fmtSize(total);
+      if (umFileCount && p.filesTotal > 0) umFileCount.textContent = `${p.filesDone || 0}/${p.filesTotal}`;
+      if (umPct) umPct.textContent = `${pct}%`;
+      if (umBarFill) umBarFill.style.width = `${pct}%`;
+      if (umDownloaded) umDownloaded.textContent = `${fmtSize(done)} / ${total > 0 ? fmtSize(total) : '-- MB'}`;
+      if (umFileNow) umFileNow.textContent = p.file || (p.phase === 'restarting' ? 'Restarting...' : p.phase === 'installing' ? 'Finalizing...' : '');
+      if (umSpeed) umSpeed.textContent = p.speedKbps > 0 ? (p.speedKbps >= 1024 ? `${(p.speedKbps / 1024).toFixed(1)} MB/s` : `${p.speedKbps} KB/s`) : '';
+      if (umPhase) umPhase.textContent = p.message || 'Updating...';
+
+      if (p.phase === 'downloading' || p.phase === 'preparing' || p.phase === 'installing') {
+        if (umTitle) umTitle.textContent = p.phase === 'installing' ? 'Installing Update...' : 'Downloading Update...';
+        if (umBadge) umBadge.textContent = p.phase === 'installing' ? 'INSTALLING' : 'DOWNLOADING';
+        if (umBarFill) { umBarFill.classList.add('active'); umBarFill.classList.remove('done'); }
+        if (umLogoRing) { umLogoRing.classList.add('downloading'); umLogoRing.classList.remove('done'); }
+      } else if (p.phase === 'restarting' || p.phase === 'done') {
+        if (umTitle) umTitle.textContent = 'Update Complete!';
+        if (umBadge) umBadge.textContent = 'RESTARTING';
+        if (umPct) umPct.classList.add('done');
+        if (umBarFill) { umBarFill.style.width = '100%'; umBarFill.classList.remove('active'); umBarFill.classList.add('done'); }
+        if (umLogoRing) { umLogoRing.classList.remove('downloading'); umLogoRing.classList.add('done'); }
+        if (umStartBtn) umStartBtn.textContent = 'Restarting...';
+      } else if (p.phase === 'error') {
+        if (umTitle) umTitle.textContent = 'Update Failed';
+        if (umBadge) umBadge.textContent = 'ERROR';
+        if (umBarFill) umBarFill.classList.remove('active');
+        if (umLogoRing) umLogoRing.classList.remove('downloading');
+        if (umError) { umError.textContent = p.message || 'Update failed'; umError.hidden = false; }
+      }
+    };
+
+    const startUpdateFlow = async () => {
+      if (isUpdating) return;
+      isUpdating = true;
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Updating...';
+      if (umLaterBtn) umLaterBtn.disabled = true;
+      if (umStartBtn) { umStartBtn.disabled = true; umStartBtn.textContent = 'Downloading...'; }
+      if (umError) { umError.hidden = true; umError.textContent = ''; }
+      if (umBarFill) umBarFill.classList.add('active');
+      if (umLogoRing) umLogoRing.classList.add('downloading');
+      if (umPhase) umPhase.textContent = 'Starting download...';
+
+      let fallbackTimer = null;
+      let gotRealEvent = false;
+      if (window.revifyBridge.onUpdateProgress) {
+        try {
+          if (unlistenProgress) unlistenProgress();
+          unlistenProgress = await window.revifyBridge.onUpdateProgress((p) => {
+            gotRealEvent = true;
+            if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
+            applyProgressPayload(p);
+          });
+        } catch {}
+      }
+
+      // Smooth fallback ticker if running on an older binary without progress events
+      let fakePct = 5;
+      fallbackTimer = setInterval(() => {
+        if (gotRealEvent || !isUpdating) {
+          clearInterval(fallbackTimer);
+          fallbackTimer = null;
+          return;
+        }
+        fakePct = Math.min(90, fakePct + 8);
+        const estTotal = pendingUpdate?.totalBytes || 750000;
+        applyProgressPayload({
+          phase: 'downloading',
+          file: 'Updating files...',
+          downloadedBytes: Math.round((fakePct / 100) * estTotal),
+          totalBytes: estTotal,
+          percent: fakePct,
+          filesDone: 0,
+          filesTotal: pendingUpdate?.fileCount || 0,
+          speedKbps: 0,
+          message: 'Downloading update from GitHub...',
+        });
+      }, 280);
+
+      try {
+        const res = await window.revifyBridge.applyUpdate();
+        if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
+        if (res?.ok) {
+          applyProgressPayload({
+            phase: 'restarting',
+            downloadedBytes: res.downloadedBytes || pendingUpdate?.totalBytes || 0,
+            totalBytes: res.downloadedBytes || pendingUpdate?.totalBytes || 0,
+            percent: 100,
+            filesDone: pendingUpdate?.fileCount || 0,
+            filesTotal: pendingUpdate?.fileCount || 0,
+            message: 'Update complete! Restarting Revify...',
+          });
+          updateBtn.textContent = 'Restarting...';
+        } else {
+          isUpdating = false;
+          updateBtn.disabled = false;
+          updateBtn.textContent = 'Retry Update';
+          updateBtn.title = res?.error || 'Update failed — click to retry';
+          applyProgressPayload({ phase: 'error', message: res?.error || 'Update failed — click Retry to try again.' });
+          if (umLaterBtn) umLaterBtn.disabled = false;
+          if (umStartBtn) { umStartBtn.disabled = false; umStartBtn.textContent = 'Retry Update'; }
+        }
+      } catch (err) {
+        if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
+        isUpdating = false;
+        updateBtn.disabled = false;
+        updateBtn.textContent = 'Retry Update';
+        applyProgressPayload({ phase: 'error', message: err?.message || 'Update failed — click Retry to try again.' });
+        if (umLaterBtn) umLaterBtn.disabled = false;
+        if (umStartBtn) { umStartBtn.disabled = false; umStartBtn.textContent = 'Retry Update'; }
+      }
+    };
+
+    const openUpdateModal = () => {
+      if (!updateModal) {
+        startUpdateFlow();
+        return;
+      }
+      if (pendingUpdate) populateUpdateModal(pendingUpdate);
+      updateModal.hidden = false;
+    };
+
+    if (umLaterBtn) {
+      umLaterBtn.addEventListener('click', () => {
+        if (isUpdating || !updateModal) return;
+        updateModal.hidden = true;
+      });
+    }
+    if (umStartBtn) {
+      umStartBtn.addEventListener('click', startUpdateFlow);
+    }
+    if (updateModal) {
+      updateModal.addEventListener('click', (e) => {
+        if (e.target === updateModal && !isUpdating) updateModal.hidden = true;
+      });
+    }
+
     const pollUpdate = async (force = false) => {
       if (isUpdating) return;
       const now = Date.now();
@@ -2806,10 +3002,14 @@
       try {
         const res = await window.revifyBridge.checkUpdate();
         if (res?.updateAvailable) {
+          pendingUpdate = res;
           updateBtn.hidden = false;
+          const sizeLabel = res.totalBytes ? ` (${fmtSize(res.totalBytes)})` : '';
+          updateBtn.textContent = `Update Ready${sizeLabel} →`;
           const shortSha = (res.remoteSha || '').slice(0, 7);
           const detail = res.commitMessage ? `: ${res.commitMessage}` : '';
           updateBtn.title = shortSha ? `Update to ${shortSha}${detail}` : 'A new GitHub update is ready';
+          if (updateModal && !updateModal.hidden) populateUpdateModal(res);
         }
       } catch {}
     };
@@ -2818,28 +3018,7 @@
     window.addEventListener('focus', () => pollUpdate(false));
     window.addEventListener('online', () => pollUpdate(true));
 
-    updateBtn.addEventListener('click', async () => {
-      if (isUpdating) return;
-      isUpdating = true;
-      updateBtn.disabled = true;
-      updateBtn.textContent = 'Updating...';
-      try {
-        const res = await window.revifyBridge.applyUpdate();
-        if (res?.ok) {
-          updateBtn.textContent = 'Restarting...';
-        } else {
-          isUpdating = false;
-          updateBtn.disabled = false;
-          updateBtn.textContent = 'Retry Update';
-          updateBtn.title = res?.error || 'Update failed — click to retry';
-        }
-      } catch (err) {
-        isUpdating = false;
-        updateBtn.disabled = false;
-        updateBtn.textContent = 'Retry Update';
-        updateBtn.title = err?.message || 'Update failed — click to retry';
-      }
-    });
+    updateBtn.addEventListener('click', openUpdateModal);
   }
 
   setTimeout(() => {

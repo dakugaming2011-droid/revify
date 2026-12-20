@@ -36,6 +36,14 @@
     meloAnalyzeSuggestions: (userContext) => invoke('melo_analyze_suggestions', { userContext: userContext || {} }),
     checkUpdate: () => invoke('app_check_update'),
     applyUpdate: () => invoke('app_apply_update'),
+    onUpdateProgress: (cb) => {
+      if (window.__TAURI__ && window.__TAURI__.event && typeof window.__TAURI__.event.listen === 'function') {
+        return window.__TAURI__.event.listen('update:progress', (e) => {
+          if (typeof cb === 'function') cb(e.payload);
+        });
+      }
+      return Promise.resolve(() => {});
+    },
   };
 
   // Disable F5 / Ctrl+R accidental reload (matches Electron behavior)
