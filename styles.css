@@ -770,12 +770,19 @@ button {
   color: #121215;
   font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
   box-shadow: 0 6px 18px rgba(243, 190, 141, 0.25);
   transition: transform 0.2s var(--ease-expo), filter 0.15s ease;
   animation: modalIn 0.3s var(--ease-expo) forwards;
 }
 
-.update-pill:hover {
+.update-pill:disabled {
+  cursor: wait;
+  opacity: 0.78;
+}
+
+.update-pill:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: scale(1.04);
 }

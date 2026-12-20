@@ -1,6 +1,9 @@
 node_modules/
 dist-app/
 installer-out/
+web-dist/
+src-tauri/target/
+src-tauri/gen/
 config.json
 .DS_Store
 Thumbs.db

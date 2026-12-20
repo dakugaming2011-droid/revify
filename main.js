@@ -2,18 +2,50 @@ const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const Module = require('module');
+const vm = require('vm');
 
 app.disableHardwareAcceleration();
 
+function readJsonNoBomSync(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 if (!process.env.REVIFY_LIVE_MAIN) {
-  const liveMain = path.join(app.getPath('userData'), 'live-update', 'main.js');
-  const liveIndex = path.join(app.getPath('userData'), 'live-update', 'index.html');
-  if (fs.existsSync(liveMain) && fs.existsSync(liveIndex)) {
+  const liveDir = path.join(app.getPath('userData'), 'live-update');
+  const liveMain = path.join(liveDir, 'main.js');
+  const liveIndex = path.join(liveDir, 'index.html');
+  const liveVer = readJsonNoBomSync(path.join(liveDir, 'version.json'));
+  const bundledVer = readJsonNoBomSync(path.join(__dirname, 'version.json'));
+  const isStaleForBundle = Boolean(
+    liveVer && liveVer.baseCommit && bundledVer && bundledVer.commit && liveVer.baseCommit !== bundledVer.commit
+  );
+  if (isStaleForBundle) {
+    try {
+      const nmPath = path.join(liveDir, 'node_modules');
+      if (fs.existsSync(nmPath) && fs.lstatSync(nmPath).isSymbolicLink()) fs.unlinkSync(nmPath);
+    } catch {}
+    try { fs.rmSync(liveDir, { recursive: true, force: true }); } catch {}
+  } else if (fs.existsSync(liveMain) && fs.existsSync(liveIndex)) {
     process.env.REVIFY_LIVE_MAIN = '1';
     process.env.REVIFY_APP_ROOT = __dirname;
     Module.globalPaths.push(path.join(__dirname, 'node_modules'));
-    require(liveMain);
-    return;
+    try {
+      require(liveMain);
+      return;
+    } catch {
+      delete process.env.REVIFY_LIVE_MAIN;
+      delete process.env.REVIFY_APP_ROOT;
+      try {
+        const nmPath = path.join(liveDir, 'node_modules');
+        if (fs.existsSync(nmPath) && fs.lstatSync(nmPath).isSymbolicLink()) fs.unlinkSync(nmPath);
+      } catch {}
+      try { fs.rmSync(liveDir, { recursive: true, force: true }); } catch {}
+    }
   }
 }
 
@@ -74,6 +106,7 @@ function writeConfig(next) {
     spotifyClientId: (next.spotifyClientId ?? current.spotifyClientId).trim(),
     spotifyClientSecret: (next.spotifyClientSecret ?? current.spotifyClientSecret).trim(),
     meloApiKey: (next.meloApiKey ?? current.meloApiKey).trim(),
+    githubToken: (next.githubToken ?? current.githubToken).trim(),
     redisUrl: (next.redisUrl ?? current.redisUrl).trim(),
   };
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2));
@@ -216,7 +249,7 @@ function createWindow() {
     }
   });
 
-  if (fs.existsSync(liveIndex)) {
+  if (process.env.REVIFY_LIVE_MAIN === '1' && fs.existsSync(liveIndex)) {
     mainWindow.loadFile(liveIndex);
   } else {
     mainWindow.loadFile(localIndex);
@@ -1439,24 +1472,30 @@ const UPDATE_FILES = [
   'preload.js',
   'main.js',
   'package.json',
-  'version.json',
 ];
+const JS_COMMONJS_FILES = new Set(['main.js', 'preload.js']);
+const JS_BROWSER_FILES = new Set(['script.js']);
+
+let updateInProgress = false;
+let cachedApiEtag = '';
+let cachedApiSha = '';
+const commitMessageCache = new Map();
 
 function getLocalCommit() {
-  const liveDir = getUserDataPath('live-update');
-  const liveVer = path.join(liveDir, 'version.json');
-  const liveIndex = path.join(liveDir, 'index.html');
   const candidates = [];
-  if (fs.existsSync(liveVer) && fs.existsSync(liveIndex)) {
-    candidates.push(liveVer);
+  if (process.env.REVIFY_LIVE_MAIN === '1') {
+    const liveDir = getUserDataPath('live-update');
+    const liveVer = path.join(liveDir, 'version.json');
+    const liveIndex = path.join(liveDir, 'index.html');
+    if (fs.existsSync(liveVer) && fs.existsSync(liveIndex)) {
+      candidates.push(liveVer);
+    }
   }
+  candidates.push(path.join(APP_ROOT, 'version.json'));
   candidates.push(path.join(__dirname, 'version.json'));
   for (const p of candidates) {
-    try {
-      const raw = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '');
-      const v = JSON.parse(raw);
-      if (v.commit) return v.commit;
-    } catch {}
+    const v = readJsonNoBomSync(p);
+    if (v && v.commit) return String(v.commit).trim();
   }
   return '';
 }
@@ -1468,98 +1507,303 @@ function githubHeaders() {
   return h;
 }
 
-async function getRemoteMainSha() {
+function githubGitHeaders() {
+  const { githubToken } = readConfig();
+  const h = { 'User-Agent': 'git/2.40' };
+  if (githubToken) {
+    h.Authorization = `Basic ${Buffer.from(`x-access-token:${githubToken}`).toString('base64')}`;
+  }
+  return h;
+}
+
+function parseGitMainSha(buf) {
+  let offset = 0;
+  while (offset + 4 <= buf.length) {
+    const lenHex = buf.toString('ascii', offset, offset + 4);
+    const len = parseInt(lenHex, 16);
+    if (Number.isNaN(len)) break;
+    offset += 4;
+    if (len === 0) continue;
+    if (len < 4 || offset + (len - 4) > buf.length) break;
+    const line = buf.toString('utf8', offset, offset + (len - 4));
+    offset += len - 4;
+    const clean = line.split('\0')[0].trim();
+    const match = /^([0-9a-f]{40})\s+refs\/heads\/main$/i.exec(clean);
+    if (match) return match[1].toLowerCase();
+  }
+  return '';
+}
+
+function validateJsSyntax(file, code) {
+  if (JS_COMMONJS_FILES.has(file)) {
+    new vm.Script(`(function(exports,require,module,__filename,__dirname){${code}\n})`, { filename: file });
+  } else if (JS_BROWSER_FILES.has(file)) {
+    new vm.Script(code, { filename: file });
+  }
+}
+
+function unlinkIfSymlink(targetPath) {
   try {
-    const resp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/main`, {
-      headers: githubHeaders(),
-    });
+    if (fs.existsSync(targetPath) && fs.lstatSync(targetPath).isSymbolicLink()) {
+      fs.unlinkSync(targetPath);
+    }
+  } catch {}
+}
+
+function safeRmDir(dirPath) {
+  unlinkIfSymlink(path.join(dirPath, 'node_modules'));
+  fs.rmSync(dirPath, { recursive: true, force: true });
+}
+
+function copyDirFiles(srcDir, destDir) {
+  if (!fs.existsSync(srcDir)) return;
+  fs.mkdirSync(destDir, { recursive: true });
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirFiles(srcPath, destPath);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getRemoteMainSha() {
+  // Primary: Git Smart HTTP ref discovery (instant, no CDN cache, no REST API rate limit, no git binary needed)
+  try {
+    const resp = await fetchWithTimeout(
+      `https://github.com/${GITHUB_REPO}.git/info/refs?service=git-upload-pack`,
+      { headers: githubGitHeaders(), cache: 'no-store' },
+      8000
+    );
     if (resp.ok) {
-      const data = await resp.json();
-      if (data.sha) return data.sha;
+      const sha = parseGitMainSha(Buffer.from(await resp.arrayBuffer()));
+      if (sha) return sha;
     }
   } catch {}
 
-  // Fallback for private repo using authenticated local git credentials
+  // Fallback 1: GitHub REST API with ETag caching
   try {
-    const { stdout } = await execFileAsync('git', ['ls-remote', `https://github.com/${GITHUB_REPO}.git`, 'refs/heads/main'], {
-      cwd: __dirname,
-      timeout: 8000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    });
+    const headers = githubHeaders();
+    if (cachedApiEtag) headers['If-None-Match'] = cachedApiEtag;
+    const resp = await fetchWithTimeout(
+      `https://api.github.com/repos/${GITHUB_REPO}/commits/main`,
+      { headers, cache: 'no-store' },
+      8000
+    );
+    if (resp.status === 304 && cachedApiSha) {
+      return cachedApiSha;
+    }
+    if (resp.ok) {
+      const etag = resp.headers.get('etag');
+      const data = await resp.json();
+      if (data.sha) {
+        cachedApiSha = data.sha.toLowerCase();
+        if (etag) cachedApiEtag = etag;
+        if (data.commit?.message) {
+          commitMessageCache.set(cachedApiSha, String(data.commit.message).split('\n')[0].trim());
+        }
+        return cachedApiSha;
+      }
+    }
+  } catch {}
+
+  // Fallback 2: Local git credentials (useful for private repos without githubToken)
+  try {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['ls-remote', `https://github.com/${GITHUB_REPO}.git`, 'refs/heads/main'],
+      {
+        cwd: APP_ROOT,
+        timeout: 8000,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      }
+    );
     const sha = (stdout || '').trim().split(/\s+/)[0];
-    if (sha && sha.length >= 7) return sha;
+    if (sha && /^[0-9a-f]{40}$/i.test(sha)) return sha.toLowerCase();
   } catch {}
   return '';
+}
+
+async function getCommitSummary(sha) {
+  if (!sha) return '';
+  if (commitMessageCache.has(sha)) return commitMessageCache.get(sha);
+  try {
+    const resp = await fetchWithTimeout(
+      `https://api.github.com/repos/${GITHUB_REPO}/commits/${sha}`,
+      { headers: githubHeaders(), cache: 'no-store' },
+      6000
+    );
+    if (resp.ok) {
+      const data = await resp.json();
+      const msg = String(data.commit?.message || '').split('\n')[0].trim();
+      commitMessageCache.set(sha, msg);
+      return msg;
+    }
+  } catch {}
+  return '';
+}
+
+async function syncAssetsFromGithub(remoteSha, destAssetsDir) {
+  try {
+    const listResp = await fetchWithTimeout(
+      `https://api.github.com/repos/${GITHUB_REPO}/contents/assets?ref=${remoteSha}`,
+      { headers: githubHeaders(), cache: 'no-store' },
+      10000
+    );
+    if (!listResp.ok) return false;
+    const entries = await listResp.json();
+    if (!Array.isArray(entries)) return false;
+    fs.mkdirSync(destAssetsDir, { recursive: true });
+    for (const item of entries) {
+      if (item && item.type === 'file' && item.name) {
+        const assetUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/${remoteSha}/assets/${encodeURIComponent(item.name)}`;
+        const r = await fetchWithTimeout(assetUrl, { headers: githubHeaders(), cache: 'no-store' }, 15000);
+        if (r.ok) {
+          fs.writeFileSync(path.join(destAssetsDir, item.name), Buffer.from(await r.arrayBuffer()));
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 ipcMain.handle('app:check-update', async () => {
   try {
     const remoteSha = await getRemoteMainSha();
     const localSha = getLocalCommit();
-    if (remoteSha && localSha && remoteSha !== localSha) {
-      return { updateAvailable: true, remoteSha };
+    if (!remoteSha) {
+      return { updateAvailable: false, localSha, error: 'GitHub unreachable' };
     }
-    return { updateAvailable: false, remoteSha };
+    if (!localSha || remoteSha !== localSha) {
+      const commitMessage = await getCommitSummary(remoteSha);
+      return { updateAvailable: true, remoteSha, localSha, commitMessage };
+    }
+    return { updateAvailable: false, remoteSha, localSha };
   } catch {
     return { updateAvailable: false };
   }
 });
 
 ipcMain.handle('app:apply-update', async () => {
+  if (updateInProgress) {
+    return { ok: false, error: 'Update already in progress' };
+  }
+  updateInProgress = true;
+  const stageDir = getUserDataPath('live-update-staging');
+  const liveDir = getUserDataPath('live-update');
+  const prevDir = getUserDataPath('live-update-prev');
   try {
     const remoteSha = await getRemoteMainSha();
     if (!remoteSha) return { ok: false, error: 'GitHub unreachable' };
 
-    const liveDir = getUserDataPath('live-update');
-    fs.mkdirSync(liveDir, { recursive: true });
-    fs.mkdirSync(path.join(liveDir, 'assets'), { recursive: true });
+    try { safeRmDir(stageDir); } catch {}
+    fs.mkdirSync(stageDir, { recursive: true });
+    const stageAssets = path.join(stageDir, 'assets');
+    fs.mkdirSync(stageAssets, { recursive: true });
 
-    const srcAssets = path.join(__dirname, 'assets');
-    if (fs.existsSync(srcAssets)) {
-      for (const f of fs.readdirSync(srcAssets)) {
-        fs.copyFileSync(path.join(srcAssets, f), path.join(liveDir, 'assets', f));
-      }
+    // Seed assets from installed bundle (and existing live-update if present) so existing images are preserved
+    copyDirFiles(path.join(APP_ROOT, 'assets'), stageAssets);
+    if (fs.existsSync(path.join(liveDir, 'assets'))) {
+      copyDirFiles(path.join(liveDir, 'assets'), stageAssets);
     }
 
-    let fetchedCount = 0;
+    // Download every required source file pinned to the exact commit SHA (bypasses /main/ CDN cache)
+    let fetchedAll = true;
     for (const file of UPDATE_FILES) {
-      const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${file}`;
-      const r = await fetch(rawUrl, { headers: githubHeaders() });
-      if (r.ok) {
-        fs.writeFileSync(path.join(liveDir, file), await r.text(), 'utf8');
-        fetchedCount++;
+      const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/${remoteSha}/${file}`;
+      const r = await fetchWithTimeout(rawUrl, { headers: githubHeaders(), cache: 'no-store' }, 15000);
+      if (!r.ok) {
+        fetchedAll = false;
+        break;
       }
+      const content = (await r.text()).replace(/^\uFEFF/, '');
+      if (!content.trim()) {
+        fetchedAll = false;
+        break;
+      }
+      validateJsSyntax(file, content);
+      fs.writeFileSync(path.join(stageDir, file), content, 'utf8');
     }
 
-    // Fallback for private repo: clone/fetch shallow git mirror in userData
-    if (fetchedCount < 3) {
+    if (fetchedAll) {
+      await syncAssetsFromGithub(remoteSha, stageAssets);
+    } else {
+      // Fallback for private repo or transient raw failure: clone/fetch shallow git mirror
       const repoDir = getUserDataPath('live-update-repo');
       const repoUrl = `https://github.com/${GITHUB_REPO}.git`;
       if (fs.existsSync(path.join(repoDir, '.git'))) {
-        await execFileAsync('git', ['fetch', 'origin', 'main', '--depth', '1'], { cwd: repoDir, timeout: 25000 });
+        await execFileAsync('git', ['fetch', 'origin', 'main', '--depth', '1'], {
+          cwd: repoDir,
+          timeout: 25000,
+          env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        });
         await execFileAsync('git', ['reset', '--hard', 'origin/main'], { cwd: repoDir, timeout: 15000 });
       } else {
         fs.rmSync(repoDir, { recursive: true, force: true });
-        await execFileAsync('git', ['clone', '--depth', '1', '--branch', 'main', repoUrl, repoDir], { timeout: 30000 });
+        await execFileAsync('git', ['clone', '--depth', '1', '--branch', 'main', repoUrl, repoDir], {
+          timeout: 30000,
+          env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        });
       }
 
       for (const file of UPDATE_FILES) {
         const srcFile = path.join(repoDir, file);
-        if (fs.existsSync(srcFile)) {
-          fs.copyFileSync(srcFile, path.join(liveDir, file));
-          fetchedCount++;
+        if (!fs.existsSync(srcFile)) {
+          return { ok: false, error: `Missing ${file} in update` };
         }
-      }
-      const repoAssets = path.join(repoDir, 'assets');
-      if (fs.existsSync(repoAssets)) {
-        for (const f of fs.readdirSync(repoAssets)) {
-          fs.copyFileSync(path.join(repoAssets, f), path.join(liveDir, 'assets', f));
+        const content = fs.readFileSync(srcFile, 'utf8').replace(/^\uFEFF/, '');
+        if (!content.trim()) {
+          return { ok: false, error: `Empty ${file} in update` };
         }
+        validateJsSyntax(file, content);
+        fs.writeFileSync(path.join(stageDir, file), content, 'utf8');
       }
+      copyDirFiles(path.join(repoDir, 'assets'), stageAssets);
     }
 
-    if (fetchedCount < 3 || !fs.existsSync(path.join(liveDir, 'index.html'))) {
-      return { ok: false, error: 'Failed to download update files' };
+    if (!fs.existsSync(path.join(stageDir, 'index.html')) || !fs.existsSync(path.join(stageDir, 'main.js'))) {
+      return { ok: false, error: 'Downloaded update is incomplete' };
+    }
+
+    const pkg = readJsonNoBomSync(path.join(stageDir, 'package.json'));
+    const bundledVer = readJsonNoBomSync(path.join(APP_ROOT, 'version.json'));
+    const nextVersion = {
+      version: pkg?.version || '1.0.0',
+      commit: remoteSha,
+      baseCommit: bundledVer?.commit || '',
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(stageDir, 'version.json'), JSON.stringify(nextVersion, null, 2), 'utf8');
+
+    // Atomic swap with rollback protection
+    try { safeRmDir(prevDir); } catch {}
+    let movedOld = false;
+    try {
+      if (fs.existsSync(liveDir)) {
+        unlinkIfSymlink(path.join(liveDir, 'node_modules'));
+        fs.renameSync(liveDir, prevDir);
+        movedOld = true;
+      }
+      fs.renameSync(stageDir, liveDir);
+    } catch (swapErr) {
+      if (movedOld && !fs.existsSync(liveDir) && fs.existsSync(prevDir)) {
+        try { fs.renameSync(prevDir, liveDir); } catch {}
+      }
+      throw swapErr;
     }
 
     const liveNm = path.join(liveDir, 'node_modules');
@@ -1568,12 +1812,21 @@ ipcMain.handle('app:apply-update', async () => {
       try { fs.symlinkSync(rootNm, liveNm, 'junction'); } catch {}
     }
 
-    fs.writeFileSync(path.join(liveDir, 'version.json'), JSON.stringify({ version: '1.0.0', commit: remoteSha }, null, 2));
-    app.relaunch();
-    app.exit(0);
-    return { ok: true };
+    try { safeRmDir(prevDir); } catch {}
+
+    // Clear live-main env vars so the relaunched process re-evaluates and loads the newly updated live-update/main.js
+    setTimeout(() => {
+      delete process.env.REVIFY_LIVE_MAIN;
+      delete process.env.REVIFY_APP_ROOT;
+      app.relaunch();
+      app.exit(0);
+    }, 200);
+    return { ok: true, remoteSha };
   } catch (e) {
-    return { ok: false, error: e.message };
+    try { safeRmDir(stageDir); } catch {}
+    return { ok: false, error: e.message || 'Update failed' };
+  } finally {
+    updateInProgress = false;
   }
 });
 

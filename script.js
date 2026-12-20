@@ -58,7 +58,6 @@
   const playerCover = document.getElementById('playerCover');
   const playerTitle = document.getElementById('playerTitle');
   const playerArtist = document.getElementById('playerArtist');
-  const playerLikeBtn = document.getElementById('playerLikeBtn');
   const playerShuffleBtn = document.getElementById('playerShuffleBtn');
   const playerPrevBtn = document.getElementById('playerPrevBtn');
   const playerPlayBtn = document.getElementById('playerPlayBtn');
@@ -404,7 +403,6 @@
       playerCurTime.textContent = '0:00';
       playerTotTime.textContent = '0:00';
       playerSeekFill.style.width = '0%';
-      playerLikeBtn.classList.remove('active');
       nowPlayingPanel.hidden = true;
       playerLyricsBtn.classList.remove('active');
       return;
@@ -413,9 +411,6 @@
     playerCover.src = currentTrackObj.cover || 'assets/revify-logo.png';
     playerTitle.textContent = currentTrackObj.title || '';
     playerArtist.textContent = currentTrackObj.artist || '';
-    const s = getSession();
-    const liked = (s?.likedSongs || []).some((x) => x.id === currentTrackObj.id);
-    playerLikeBtn.classList.toggle('active', liked);
     const dlBtn = document.getElementById('playerDownloadBtn');
     if (dlBtn) dlBtn.classList.toggle('active', isTrackDownloaded(currentTrackObj));
 
@@ -547,7 +542,8 @@
 
     // Resolve full-length audio stream (checks local offline-cache first, then online 320kbps MP4/AAC)
     let audioSrc = track.streamUrl || null;
-    if (isElectron && window.revifyBridge.resolveStream && (!audioSrc || !audioSrc.startsWith('file://'))) {
+    const isLocalAudio = audioSrc && (audioSrc.startsWith('file://') || audioSrc.startsWith('http://revify-media.localhost'));
+    if (isElectron && window.revifyBridge.resolveStream && !isLocalAudio) {
       const resolved = await window.revifyBridge.resolveStream(track.title, track.artist, track.cover, track.durationMs);
       if (resolved?.ok && resolved.url) {
         audioSrc = resolved.url;
@@ -560,7 +556,7 @@
           track.durationMs = resolved.durationMs;
           if (playingTrackId === track.id) playerTotTime.textContent = formatMs(resolved.durationMs);
         }
-      } else if (audioSrc && audioSrc.startsWith('http') && navigator.onLine && window.revifyBridge.cacheTrack) {
+      } else if (audioSrc && audioSrc.startsWith('http') && !audioSrc.startsWith('http://revify-media.localhost') && navigator.onLine && window.revifyBridge.cacheTrack) {
         window.revifyBridge.cacheTrack(track).catch(() => {});
       }
     } else if (audioSrc && audioSrc.startsWith('http') && isElectron && window.revifyBridge.cacheTrack) {
@@ -2443,20 +2439,6 @@
     playerRepeatBtn.classList.toggle('active', isRepeat);
   });
 
-  playerLikeBtn.addEventListener('click', async () => {
-    const s = getSession();
-    if (!s || !currentTrackObj) return;
-    const liked = [...(s.likedSongs || [])];
-    const idx = liked.findIndex((x) => x.id === currentTrackObj.id);
-    if (idx !== -1) liked.splice(idx, 1);
-    else liked.unshift(currentTrackObj);
-    const updated = { ...s, likedSongs: liked };
-    cachedSession = updated;
-    writeJSON(SESSION_KEY, updated);
-    if (isElectron) await window.revifyBridge.updateProfile(updated);
-    syncPlayerUI(currentAudio ? !currentAudio.paused : false);
-  });
-
   let isSeeking = false;
 
   const bindSmoothSlider = (trackEl, onRatio, onStart = null, onEnd = null) => {
@@ -2813,21 +2795,49 @@
   }
 
   // Custom GitHub Self-Updater Check
-  if (isElectron && window.revifyBridge.checkUpdate) {
-    const pollUpdate = async () => {
-      const res = await window.revifyBridge.checkUpdate();
-      if (res?.updateAvailable) updateBtn.hidden = false;
+  if (isElectron && window.revifyBridge.checkUpdate && updateBtn) {
+    let lastCheckAt = 0;
+    let isUpdating = false;
+    const pollUpdate = async (force = false) => {
+      if (isUpdating) return;
+      const now = Date.now();
+      if (!force && now - lastCheckAt < 10 * 1000) return;
+      lastCheckAt = now;
+      try {
+        const res = await window.revifyBridge.checkUpdate();
+        if (res?.updateAvailable) {
+          updateBtn.hidden = false;
+          const shortSha = (res.remoteSha || '').slice(0, 7);
+          const detail = res.commitMessage ? `: ${res.commitMessage}` : '';
+          updateBtn.title = shortSha ? `Update to ${shortSha}${detail}` : 'A new GitHub update is ready';
+        }
+      } catch {}
     };
-    pollUpdate();
-    setInterval(pollUpdate, 30 * 1000);
+    pollUpdate(true);
+    setInterval(() => pollUpdate(true), 30 * 1000);
+    window.addEventListener('focus', () => pollUpdate(false));
+    window.addEventListener('online', () => pollUpdate(true));
 
     updateBtn.addEventListener('click', async () => {
+      if (isUpdating) return;
+      isUpdating = true;
       updateBtn.disabled = true;
       updateBtn.textContent = 'Updating...';
-      const res = await window.revifyBridge.applyUpdate();
-      if (!res?.ok) {
+      try {
+        const res = await window.revifyBridge.applyUpdate();
+        if (res?.ok) {
+          updateBtn.textContent = 'Restarting...';
+        } else {
+          isUpdating = false;
+          updateBtn.disabled = false;
+          updateBtn.textContent = 'Retry Update';
+          updateBtn.title = res?.error || 'Update failed — click to retry';
+        }
+      } catch (err) {
+        isUpdating = false;
         updateBtn.disabled = false;
-        updateBtn.textContent = 'Restart to Update';
+        updateBtn.textContent = 'Retry Update';
+        updateBtn.title = err?.message || 'Update failed — click to retry';
       }
     });
   }
